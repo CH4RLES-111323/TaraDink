@@ -1,0 +1,324 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { BottomNav } from "@/components/BottomNav";
+import { EntryScreen } from "@/components/EntryScreen";
+import { OnboardingScreen } from "@/components/OnboardingScreen";
+import { PlayScreen } from "@/components/PlayScreen";
+import { ProfileScreen } from "@/components/ProfileScreen";
+import { ScoreScreen } from "@/components/ScoreScreen";
+import { StatsScreen } from "@/components/StatsScreen";
+import { StoryCardModal } from "@/components/StoryCardModal";
+import {
+  DEFAULT_PROFILE,
+  INITIAL_COMPLETED_MATCHES,
+  INITIAL_COURT_PLAYERS,
+  INITIAL_IOUS,
+  INITIAL_LIVE_MATCH,
+  readStorage,
+  writeStorage,
+} from "@/lib/storage";
+import type {
+  AppStage,
+  AppTab,
+  BetIOU,
+  CompletedMatch,
+  CourtPlayer,
+  LiveMatchState,
+  PlayerProfile,
+  PlayScope,
+  SkillTier,
+  StoryTemplate,
+} from "@/lib/types";
+
+export default function HomePage() {
+  const [stage, setStage] = useState<AppStage>("entry");
+  const [activeTab, setActiveTab] = useState<AppTab>("play");
+  const [scope, setScope] = useState<PlayScope>("BGC Club");
+  const [darkMode, setDarkMode] = useState(false);
+
+  const [profile, setProfile] = useState<PlayerProfile>(DEFAULT_PROFILE);
+  const [courtPlayers, setCourtPlayers] = useState<CourtPlayer[]>(
+    INITIAL_COURT_PLAYERS
+  );
+  const [liveMatch, setLiveMatch] = useState<LiveMatchState>(INITIAL_LIVE_MATCH);
+  const [draftMatch, setDraftMatch] = useState<LiveMatchState | null>(null);
+  const [matches, setMatches] = useState<CompletedMatch[]>(
+    INITIAL_COMPLETED_MATCHES
+  );
+  const [ious, setIous] = useState<BetIOU[]>(INITIAL_IOUS);
+  const [storyModal, setStoryModal] = useState<StoryTemplate | null>(null);
+
+  useEffect(() => {
+    const savedTheme = readStorage<boolean>("theme", false);
+    setDarkMode(savedTheme);
+    document.documentElement.classList.toggle("dark", savedTheme);
+
+    const savedProfile = readStorage<PlayerProfile | null>("profile", null);
+    if (savedProfile) {
+      setProfile(savedProfile);
+      setStage("app");
+    }
+
+    const savedLive = readStorage<LiveMatchState | null>("liveMatch", null);
+    if (savedLive) setLiveMatch(savedLive);
+
+    const savedDraft = readStorage<LiveMatchState | null>("draftMatch", null);
+    if (savedDraft) setDraftMatch(savedDraft);
+
+    const savedMatches = readStorage<CompletedMatch[] | null>("matches", null);
+    if (savedMatches) setMatches(savedMatches);
+
+    const savedIous = readStorage<BetIOU[] | null>("ious", null);
+    if (savedIous) setIous(savedIous);
+  }, []);
+
+  const toggleDarkMode = () => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle("dark", next);
+      writeStorage("theme", next);
+      return next;
+    });
+  };
+
+  const handleTogglePair = (playerId: string) => {
+    setCourtPlayers((prev) =>
+      prev.map((p) => (p.id === playerId ? { ...p, selected: !p.selected } : p))
+    );
+  };
+
+  const handleAddGuest = (name: string, tier: SkillTier) => {
+    setCourtPlayers((prev) => [
+      ...prev,
+      {
+        id: `guest-${Date.now()}`,
+        name: `${name} (Guest)`,
+        skillTier: tier,
+        readySince: "Walk-in",
+        isGuest: true,
+        selected: true,
+      },
+    ]);
+  };
+
+  const handleStartMatch = (options: {
+    mode: "1v1" | "2v2";
+    courtName: string;
+    betLabel: string;
+    bonusPoints: number;
+  }) => {
+    const paired = courtPlayers.filter((p) => p.selected);
+    const partner = paired[0]?.name.split(" ")[0] ?? "Marco";
+    const opp1 = paired[1]?.name.split(" ")[0] ?? "Ken";
+    const opp2 = paired[2]?.name.split(" ")[0] ?? "Bea";
+
+    const nextMatch: LiveMatchState = {
+      id: `match-${Date.now()}`,
+      courtName: options.courtName || "Court 2",
+      mode: options.mode,
+      targetScore: 11,
+      teamAName:
+        options.mode === "1v1" ? profile.displayName : `You & ${partner}`,
+      teamBName: options.mode === "1v1" ? opp1 : `${opp1} & ${opp2}`,
+      scoreA: 0,
+      scoreB: 0,
+      servingTeam: "A",
+      serverNumber: 2,
+      scorerName: "You",
+      scorerLockedToYou: true,
+      bet: options.betLabel
+        ? {
+            label: options.betLabel,
+            bonusPoints: options.bonusPoints,
+            confirmedA: true,
+            confirmedB: false,
+          }
+        : null,
+      status: "live",
+      updatedAt: new Date().toISOString(),
+    };
+
+    setLiveMatch(nextMatch);
+    writeStorage("liveMatch", nextMatch);
+    setActiveTab("score");
+  };
+
+  const handleUpdateMatch = (next: LiveMatchState) => {
+    setLiveMatch(next);
+    writeStorage("liveMatch", next);
+  };
+
+  const handleSaveDraft = (draft: LiveMatchState) => {
+    setDraftMatch(draft);
+    writeStorage("draftMatch", draft);
+  };
+
+  const handleResumeDraft = () => {
+    if (!draftMatch) return;
+    const resumed: LiveMatchState = { ...draftMatch, status: "live" };
+    setLiveMatch(resumed);
+    setDraftMatch(null);
+    writeStorage("liveMatch", resumed);
+    writeStorage("draftMatch", null);
+  };
+
+  const handleDiscardDraft = () => {
+    setDraftMatch(null);
+    writeStorage("draftMatch", null);
+  };
+
+  const handleCompleteMatch = (finalMatch: LiveMatchState) => {
+    const won = finalMatch.scoreA > finalMatch.scoreB;
+    const stakesDelta =
+      won && finalMatch.bet ? finalMatch.bet.bonusPoints : 0;
+
+    const completed: CompletedMatch = {
+      id: finalMatch.id,
+      dateLabel: "Dec 26",
+      courtName: finalMatch.courtName,
+      mode: finalMatch.mode,
+      teamAName: finalMatch.teamAName,
+      teamBName: finalMatch.teamBName,
+      scoreA: finalMatch.scoreA,
+      scoreB: finalMatch.scoreB,
+      wonByUser: won,
+      betLabel: finalMatch.bet?.label,
+      stakesDelta,
+    };
+
+    const nextMatches = [completed, ...matches];
+    setMatches(nextMatches);
+    writeStorage("matches", nextMatches);
+
+    if (stakesDelta > 0) {
+      const nextProfile = {
+        ...profile,
+        stakesPoints: profile.stakesPoints + stakesDelta,
+      };
+      setProfile(nextProfile);
+      writeStorage("profile", nextProfile);
+    }
+
+    if (finalMatch.bet) {
+      const newIou: BetIOU = {
+        id: `iou-${Date.now()}`,
+        counterparty: finalMatch.teamBName,
+        direction: won ? "owed_to_you" : "you_owe",
+        stakeLabel: finalMatch.bet.label,
+        dateLabel: "Dec 26",
+        settled: false,
+      };
+      const nextIous = [newIou, ...ious];
+      setIous(nextIous);
+      writeStorage("ious", nextIous);
+    }
+
+    setDraftMatch(null);
+    writeStorage("draftMatch", null);
+    setActiveTab("stats");
+  };
+
+  const handleToggleSettle = (iouId: string) => {
+    const next = ious.map((i) =>
+      i.id === iouId ? { ...i, settled: !i.settled } : i
+    );
+    setIous(next);
+    writeStorage("ious", next);
+  };
+
+  if (stage === "entry") {
+    return (
+      <EntryScreen
+        onGoogleSignIn={() => setStage("onboarding")}
+        onMagicLink={() => setStage("onboarding")}
+        onGuestQuickScore={() => {
+          setProfile({ ...DEFAULT_PROFILE, isGuest: true, displayName: "Guest" });
+          setStage("app");
+          setActiveTab("score");
+        }}
+      />
+    );
+  }
+
+  if (stage === "onboarding") {
+    return (
+      <OnboardingScreen
+        initialName={profile.displayName}
+        initialTier={profile.skillTier}
+        onComplete={(displayName, skillTier) => {
+          const next = { ...profile, displayName, skillTier, isGuest: false };
+          setProfile(next);
+          writeStorage("profile", next);
+          setStage("app");
+          setActiveTab("play");
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-h-[100svh] flex-col bg-[var(--surface-canvas)]">
+      {activeTab === "play" && (
+        <PlayScreen
+          scope={scope}
+          onToggleScope={setScope}
+          players={courtPlayers}
+          onTogglePair={handleTogglePair}
+          onAddGuest={handleAddGuest}
+          onStartMatch={handleStartMatch}
+        />
+      )}
+
+      {activeTab === "score" && (
+        <ScoreScreen
+          match={liveMatch}
+          draftMatch={draftMatch}
+          onUpdateMatch={handleUpdateMatch}
+          onSaveDraft={handleSaveDraft}
+          onResumeDraft={handleResumeDraft}
+          onDiscardDraft={handleDiscardDraft}
+          onCompleteMatch={handleCompleteMatch}
+        />
+      )}
+
+      {activeTab === "stats" && (
+        <StatsScreen
+          profile={profile}
+          ious={ious}
+          onToggleSettle={handleToggleSettle}
+        />
+      )}
+
+      {activeTab === "profile" && (
+        <ProfileScreen
+          profile={profile}
+          matches={matches}
+          darkMode={darkMode}
+          onToggleDarkMode={toggleDarkMode}
+          onOpenStoryCard={(tpl) => setStoryModal(tpl)}
+          onSignOut={() => {
+            writeStorage("profile", null);
+            setStage("entry");
+          }}
+        />
+      )}
+
+      <BottomNav
+        activeTab={activeTab}
+        onSelect={setActiveTab}
+        hasDraft={draftMatch !== null}
+      />
+
+      {storyModal && (
+        <StoryCardModal
+          template={storyModal}
+          onChangeTemplate={setStoryModal}
+          onClose={() => setStoryModal(null)}
+          profile={profile}
+          matches={matches}
+        />
+      )}
+    </div>
+  );
+}
