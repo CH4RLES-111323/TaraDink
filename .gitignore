@@ -16,6 +16,7 @@ cloudflare-env.d.ts
 *.pem
 npm-debug.log*
 .env*
+!.env.example
 
 # typescript
 *.tsbuildinfo
