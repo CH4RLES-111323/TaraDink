@@ -60,7 +60,7 @@ Clubs are unlisted by default and joined via shareable invite link or court-side
 ## 5. Tech Stack & Architecture
 - **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, PWA manifest + service worker for offline shell/scorekeeper resilience.
 - **Backend:** Supabase (Postgres, Auth via Google OAuth & Email Magic Link/OTP, Realtime subscriptions for live score viewing & check-in board).
-- **Hosting:** Cloudflare (Next.js deployed to Cloudflare Workers/Pages via `@opennextjs/cloudflare` or Cloudflare Pages adapter).
+- **Hosting:** Cloudflare Pages connected to GitHub (`https://taradink.pages.dev`). Feature branches / PRs trigger automatic preview deployments; merging into `main` triggers production deployment (no `wrangler deploy`).
 
 ### Core Data Entities (Supabase Postgres)
 - `profiles`: `id`, `display_name`, `avatar_url`, `skill_tier`, `internal_rating`, `stakes_points`
@@ -81,5 +81,5 @@ Clubs are unlisted by default and joined via shareable invite link or court-side
    - Build 9:16 Story Share Card generator (Game Result, Recent Stats, Total Stats & Rank).
 3. **Phase 3 — Supabase Backend & Realtime:**
    - Auth (Google + Magic Link), Profiles, Court/Park Check-In board, Match Code/QR pairing, Club invites/roles, and Bet Game Ledger.
-4. **Phase 4 — Polish & Cloudflare Deployment:**
-   - PWA icons/offline shell, end-to-end verification, and deploy to Cloudflare + Supabase Cloud.
+4. **Phase 4 — Polish & Cloudflare Pages Deployment:**
+   - PWA icons/offline shell, end-to-end verification, and automatic deploy via Cloudflare Pages + GitHub (`main` → `https://taradink.pages.dev`) + Supabase Cloud.
