@@ -18,6 +18,7 @@ import {
   readStorage,
   writeStorage,
 } from "@/lib/storage";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   AppStage,
   AppTab,
@@ -227,11 +228,34 @@ export default function HomePage() {
     writeStorage("ious", next);
   };
 
+  const handleGoogleSignIn = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin },
+      });
+      if (!error) return;
+    }
+    setStage("onboarding");
+  };
+
+  const handleMagicLink = async (email: string) => {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.origin },
+      });
+    }
+    setStage("onboarding");
+  };
+
   if (stage === "entry") {
     return (
       <EntryScreen
-        onGoogleSignIn={() => setStage("onboarding")}
-        onMagicLink={() => setStage("onboarding")}
+        onGoogleSignIn={handleGoogleSignIn}
+        onMagicLink={handleMagicLink}
         onGuestQuickScore={() => {
           setProfile({ ...DEFAULT_PROFILE, isGuest: true, displayName: "Guest" });
           setStage("app");
@@ -297,7 +321,9 @@ export default function HomePage() {
           darkMode={darkMode}
           onToggleDarkMode={toggleDarkMode}
           onOpenStoryCard={(tpl) => setStoryModal(tpl)}
-          onSignOut={() => {
+          onSignOut={async () => {
+            const supabase = createSupabaseBrowserClient();
+            if (supabase) await supabase.auth.signOut();
             writeStorage("profile", null);
             setStage("entry");
           }}
