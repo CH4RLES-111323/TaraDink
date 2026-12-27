@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import type { BetIOU, PlayerProfile } from "@/lib/types";
+import type { PartnerSynergy } from "@/lib/scoring";
+import type { BetIOU, LeaderboardEntry, PlayerProfile } from "@/lib/types";
 
 interface StatsScreenProps {
   profile: PlayerProfile;
   ious: BetIOU[];
+  leaderboard?: LeaderboardEntry[];
+  partnerSynergy?: PartnerSynergy | null;
   onSettleIou: (iouId: string) => void;
   onDisputeIou: (iouId: string, note: string) => void;
 }
@@ -15,6 +18,8 @@ type StatsSegment = "stakes" | "rating" | "ledger";
 export function StatsScreen({
   profile,
   ious,
+  leaderboard: externalLeaderboard,
+  partnerSynergy,
   onSettleIou,
   onDisputeIou,
 }: StatsScreenProps) {
@@ -23,18 +28,21 @@ export function StatsScreen({
   const [sheetMode, setSheetMode] = useState<"settle" | "dispute">("settle");
   const [disputeNote, setDisputeNote] = useState("I haven't settled this yet.");
 
-  const leaderboard = [
-    { rank: "#1", name: "Marco R.", record: "14W–4L · 78%", pts: 420, rating: "3.78", isMe: false },
-    {
-      rank: "#2",
-      name: `You (${profile.displayName})`,
-      record: "12W–5L · 71%",
-      pts: profile.stakesPoints,
-      rating: profile.internalRating.toFixed(2),
-      isMe: true,
-    },
-    { rank: "#3", name: "Bea T.", record: "11W–6L · 65%", pts: 340, rating: "3.55", isMe: false },
-  ];
+  const leaderboard: LeaderboardEntry[] =
+    externalLeaderboard && externalLeaderboard.length > 0
+      ? externalLeaderboard
+      : [
+          { rank: "#1", name: "Marco R.", record: "14W–4L · 78%", pts: 420, rating: "3.78", isMe: false },
+          {
+            rank: "#2",
+            name: `You (${profile.displayName})`,
+            record: "12W–5L · 71%",
+            pts: profile.stakesPoints,
+            rating: profile.internalRating.toFixed(2),
+            isMe: true,
+          },
+          { rank: "#3", name: "Bea T.", record: "11W–6L · 65%", pts: 340, rating: "3.55", isMe: false },
+        ];
 
   const pendingCount = ious.filter((i) => i.status === "pending").length;
 
@@ -153,6 +161,23 @@ export function StatsScreen({
               ))}
             </div>
           </>
+        )}
+
+        {segment !== "ledger" && partnerSynergy && (
+          <div className="flex items-center justify-between rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold text-[var(--text-muted)]">
+                Top Partner Synergy
+              </div>
+              <div className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+                {partnerSynergy.partnerName} · {partnerSynergy.wins}W of{" "}
+                {partnerSynergy.played}
+              </div>
+            </div>
+            <span className="tabular-nums rounded-full bg-[var(--accent-crisp-mint)] px-3 py-1 text-[12px] font-extrabold text-[var(--text-on-accent)]">
+              {partnerSynergy.winRatePct}%
+            </span>
+          </div>
         )}
 
         {/* Bet Game IOUs (03 Stats compact pills) vs D1 Bet Ledger (full cards) */}

@@ -1,6 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  applyRallyPoint,
+  applySideOut,
+  formatCallout,
+  formatScoreTwo,
+  isMatchFinished,
+} from "@/lib/scoring";
 import type { LiveMatchState } from "@/lib/types";
 
 interface ScoreScreenProps {
@@ -47,7 +54,7 @@ export function ScoreScreen({
     };
   }, []);
 
-  const formatTwo = (n: number) => String(n).padStart(2, "0");
+  const formatTwo = formatScoreTwo;
 
   const pushUpdate = (next: LiveMatchState, title?: string, detail?: string) => {
     setHistory((prev) => [...prev.slice(-20), match]);
@@ -57,67 +64,23 @@ export function ScoreScreen({
 
   const handlePoint = (team: "A" | "B") => {
     if (match.viewerOnly) return;
-    if (team === "A") {
-      if (match.servingTeam === "A") {
-        const nextScore = match.scoreA + 1;
-        pushUpdate(
-          { ...match, scoreA: nextScore },
-          "Last action · Point added",
-          `Score updated to ${formatTwo(nextScore)}–${formatTwo(match.scoreB)}. Team A serves.`
-        );
-      } else if (match.mode === "2v2" && match.serverNumber === 1) {
-        pushUpdate(
-          { ...match, serverNumber: 2 },
-          "Last action · Server 2",
-          "Team B stays serving on Server 2."
-        );
-      } else {
-        pushUpdate(
-          { ...match, servingTeam: "A", serverNumber: 1 },
-          "Last action · Side out",
-          `Team A now serves at ${formatTwo(match.scoreA)}–${formatTwo(match.scoreB)}–1.`
-        );
-      }
-    } else {
-      if (match.servingTeam === "B") {
-        const nextScore = match.scoreB + 1;
-        pushUpdate(
-          { ...match, scoreB: nextScore },
-          "Last action · Point added",
-          `Score updated to ${formatTwo(match.scoreA)}–${formatTwo(nextScore)}. Team B serves.`
-        );
-      } else if (match.mode === "2v2" && match.serverNumber === 1) {
-        pushUpdate(
-          { ...match, serverNumber: 2 },
-          "Last action · Server 2",
-          "Team A stays serving on Server 2."
-        );
-      } else {
-        pushUpdate(
-          { ...match, servingTeam: "B", serverNumber: 1 },
-          "Last action · Side out",
-          `Team B now serves at ${formatTwo(match.scoreB)}–${formatTwo(match.scoreA)}–1.`
-        );
-      }
-    }
+    const next = applyRallyPoint(match, team);
+    const scored = next.scoreA !== match.scoreA || next.scoreB !== match.scoreB;
+    pushUpdate(
+      next,
+      scored ? "Last action · Point added" : "Last action · Serve update",
+      `Score ${formatTwo(next.scoreA)}–${formatTwo(next.scoreB)}. Team ${next.servingTeam} serves (Server ${next.serverNumber}).`
+    );
   };
 
   const handleSideOut = () => {
     if (match.viewerOnly) return;
-    if (match.mode === "2v2" && match.serverNumber === 1) {
-      pushUpdate(
-        { ...match, serverNumber: 2 },
-        "Last action · Server 2",
-        `Team ${match.servingTeam} now on Server 2.`
-      );
-    } else {
-      const nextTeam = match.servingTeam === "A" ? "B" : "A";
-      pushUpdate(
-        { ...match, servingTeam: nextTeam, serverNumber: 1 },
-        "Last action · Side out",
-        `Serve switched to Team ${nextTeam} (Server 1).`
-      );
-    }
+    const next = applySideOut(match);
+    pushUpdate(
+      next,
+      next.servingTeam === match.servingTeam ? "Last action · Server 2" : "Last action · Side out",
+      `Team ${next.servingTeam} now serves (Server ${next.serverNumber}).`
+    );
   };
 
   const handleUndo = () => {
@@ -169,14 +132,8 @@ export function ScoreScreen({
     }
   };
 
-  const calloutScore =
-    match.servingTeam === "A"
-      ? `${formatTwo(match.scoreA)}–${formatTwo(match.scoreB)}–${match.serverNumber}`
-      : `${formatTwo(match.scoreB)}–${formatTwo(match.scoreA)}–${match.serverNumber}`;
-
-  const canFinish =
-    (match.scoreA >= match.targetScore || match.scoreB >= match.targetScore) &&
-    Math.abs(match.scoreA - match.scoreB) >= 2;
+  const calloutScore = formatCallout(match);
+  const canFinish = isMatchFinished(match);
 
   const winnerName =
     match.scoreA >= match.scoreB ? match.teamAName : match.teamBName;

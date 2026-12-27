@@ -11,6 +11,7 @@ import { ProfileScreen } from "@/components/ProfileScreen";
 import { ScoreScreen } from "@/components/ScoreScreen";
 import { StatsScreen } from "@/components/StatsScreen";
 import { StoryCardModal } from "@/components/StoryCardModal";
+import { computeBestPartnerSynergy } from "@/lib/scoring";
 import {
   DEFAULT_PROFILE,
   INITIAL_COMPLETED_MATCHES,
@@ -21,13 +22,17 @@ import {
   writeStorage,
 } from "@/lib/storage";
 import {
+  createClubInDb,
   createMatchInDb,
   fetchActiveCheckInsFromDb,
   fetchBetLedgersFromDb,
+  fetchClubSessionsFromDb,
+  fetchLeaderboardFromDb,
   fetchProfileFromDb,
   fetchRecentMatchesFromDb,
   getAuthUserId,
   syncMatchToDb,
+  toggleSessionRsvpInDb,
   updateBetLedgerInDb,
   upsertCheckInToDb,
   upsertProfileToDb,
@@ -37,8 +42,10 @@ import type {
   AppStage,
   AppTab,
   BetIOU,
+  ClubSession,
   CompletedMatch,
   CourtPlayer,
+  LeaderboardEntry,
   LiveMatchState,
   PlayerProfile,
   PlayScope,
@@ -62,6 +69,18 @@ export default function HomePage() {
     INITIAL_COMPLETED_MATCHES
   );
   const [ious, setIous] = useState<BetIOU[]>(INITIAL_IOUS);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [sessions, setSessions] = useState<ClubSession[]>([
+    {
+      id: "session-tue",
+      title: "Tuesday Open Play",
+      courtName: "Track 30th Courts",
+      timeLabel: "Tue · 6:00 PM",
+      goingCount: 10,
+      maxPlayers: 16,
+      isGoing: true,
+    },
+  ]);
   const [storyModal, setStoryModal] = useState<StoryTemplate | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
 
@@ -93,12 +112,15 @@ export default function HomePage() {
 
     const hydrateFromSupabase = async (uid: string) => {
       setAuthUserId(uid);
-      const [dbProfile, dbCheckIns, dbMatches, dbIous] = await Promise.all([
-        fetchProfileFromDb(uid),
-        fetchActiveCheckInsFromDb(),
-        fetchRecentMatchesFromDb(),
-        fetchBetLedgersFromDb(),
-      ]);
+      const [dbProfile, dbCheckIns, dbMatches, dbIous, dbLeaderboard, dbSessions] =
+        await Promise.all([
+          fetchProfileFromDb(uid),
+          fetchActiveCheckInsFromDb(),
+          fetchRecentMatchesFromDb(),
+          fetchBetLedgersFromDb(),
+          fetchLeaderboardFromDb(uid),
+          fetchClubSessionsFromDb(uid),
+        ]);
       if (dbProfile) {
         setProfile(dbProfile);
         writeStorage("profile", dbProfile);
@@ -109,6 +131,8 @@ export default function HomePage() {
       if (dbCheckIns.length > 0) setCourtPlayers(dbCheckIns);
       if (dbMatches.length > 0) setMatches(dbMatches);
       if (dbIous.length > 0) setIous(dbIous);
+      if (dbLeaderboard.length > 0) setLeaderboard(dbLeaderboard);
+      if (dbSessions.length > 0) setSessions(dbSessions);
     };
 
     getAuthUserId().then((uid) => {
@@ -175,6 +199,45 @@ export default function HomePage() {
     });
   };
 
+  const handleToggleRsvp = (sessionId: string) => {
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id !== sessionId) return s;
+        const nextGoing = !s.isGoing;
+        if (authUserId) {
+          void toggleSessionRsvpInDb(sessionId, authUserId, nextGoing);
+        }
+        return {
+          ...s,
+          isGoing: nextGoing,
+          goingCount: Math.max(0, s.goingCount + (nextGoing ? 1 : -1)),
+        };
+      })
+    );
+  };
+
+  const handleCreateClub = async (clubName: string) => {
+    if (authUserId) {
+      const created = await createClubInDb(authUserId, clubName);
+      if (created) {
+        const next = { ...profile, clubs: [created, ...profile.clubs] };
+        setProfile(next);
+        writeStorage("profile", next);
+        return;
+      }
+    }
+    const localClub = {
+      id: `club-${Date.now()}`,
+      name: clubName,
+      role: "Admin" as const,
+      inviteCode: `${clubName.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    };
+    const next = { ...profile, clubs: [localClub, ...profile.clubs] };
+    setProfile(next);
+    writeStorage("profile", next);
+  };
+
+  const partnerSynergy = computeBestPartnerSynergy(matches);
   const handleTogglePair = (playerId: string) => {
     setCourtPlayers((prev) =>
       prev.map((p) => (p.id === playerId ? { ...p, selected: !p.selected } : p))
@@ -457,6 +520,8 @@ export default function HomePage() {
           scope={scope}
           onToggleScope={setScope}
           players={courtPlayers}
+          sessions={sessions}
+          onToggleRsvp={handleToggleRsvp}
           onTogglePair={handleTogglePair}
           onAddGuest={handleAddGuest}
           onStartMatch={handleStartMatch}
@@ -480,6 +545,8 @@ export default function HomePage() {
         <StatsScreen
           profile={profile}
           ious={ious}
+          leaderboard={leaderboard}
+          partnerSynergy={partnerSynergy}
           onSettleIou={handleSettleIou}
           onDisputeIou={handleDisputeIou}
         />
@@ -492,6 +559,7 @@ export default function HomePage() {
           darkMode={darkMode}
           onToggleDarkMode={toggleDarkMode}
           onOpenStoryCard={(tpl) => setStoryModal(tpl)}
+          onCreateClub={handleCreateClub}
           onSignOut={async () => {
             const supabase = createSupabaseBrowserClient();
             if (supabase) await supabase.auth.signOut();

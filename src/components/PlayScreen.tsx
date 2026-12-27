@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { Plus, QrCode } from "lucide-react";
-import type { CourtPlayer, PlayScope, SkillTier } from "@/lib/types";
+import type { ClubSession, CourtPlayer, PlayScope, SkillTier } from "@/lib/types";
 
 interface PlayScreenProps {
   scope: PlayScope;
   onToggleScope: (scope: PlayScope) => void;
   players: CourtPlayer[];
+  sessions: ClubSession[];
+  onToggleRsvp: (sessionId: string) => void;
   onTogglePair: (playerId: string) => void;
   onAddGuest: (name: string, tier: SkillTier) => void;
   onStartMatch: (options: {
@@ -24,6 +26,8 @@ export function PlayScreen({
   scope,
   onToggleScope,
   players,
+  sessions,
+  onToggleRsvp,
   onTogglePair,
   onAddGuest,
   onStartMatch,
@@ -108,6 +112,38 @@ export function PlayScreen({
             <QrCode className="h-4 w-4 text-[var(--brand-primary-teal)]" />
           </div>
         </section>
+
+        {/* Club Session RSVP (PRD §2 & §3) */}
+        {scope === "BGC Club" && sessions.length > 0 && (
+          <section className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-bold text-[var(--text-primary)]">
+                {sessions[0].title}
+              </div>
+              <div className="tabular-nums text-[11px] font-medium text-[var(--text-muted)]">
+                {sessions[0].timeLabel} · {sessions[0].goingCount}/{sessions[0].maxPlayers} going
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleRsvp(sessions[0].id)}
+              className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold"
+              style={{
+                backgroundColor: sessions[0].isGoing
+                  ? "var(--accent-crisp-mint)"
+                  : "var(--surface-canvas)",
+                color: sessions[0].isGoing
+                  ? "var(--text-on-accent)"
+                  : "var(--text-primary)",
+                border: sessions[0].isGoing
+                  ? "none"
+                  : "1px solid var(--border-subtle)",
+              }}
+            >
+              {sessions[0].isGoing ? "Going ✓" : "RSVP"}
+            </button>
+          </section>
+        )}
 
         {/* Skill Filter Row + Guest Add */}
         <div className="flex items-center justify-between gap-2">

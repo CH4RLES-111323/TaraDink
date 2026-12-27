@@ -82,3 +82,22 @@ export interface BetIOU {
   status: IouStatus;
   disputeNote?: string;
 }
+
+export interface LeaderboardEntry {
+  rank: string;
+  name: string;
+  record: string;
+  pts: number;
+  rating: string;
+  isMe: boolean;
+}
+
+export interface ClubSession {
+  id: string;
+  title: string;
+  courtName: string;
+  timeLabel: string;
+  goingCount: number;
+  maxPlayers: number;
+  isGoing: boolean;
+}

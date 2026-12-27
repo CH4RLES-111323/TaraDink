@@ -1,9 +1,11 @@
 import { createSupabaseBrowserClient } from "./client";
 import type {
   BetIOU,
+  ClubSession,
   CompletedMatch,
   CourtPlayer,
   IouStatus,
+  LeaderboardEntry,
   LiveMatchState,
   PlayerProfile,
   SkillTier,
@@ -351,4 +353,115 @@ export async function fetchBetLedgersFromDb(): Promise<BetIOU[]> {
       disputeNote: row.dispute_note ?? undefined,
     };
   });
+}
+
+export async function fetchLeaderboardFromDb(
+  currentUserId?: string | null
+): Promise<LeaderboardEntry[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, display_name, internal_rating, stakes_points")
+    .order("stakes_points", { ascending: false })
+    .limit(10);
+
+  if (error || !data) return [];
+
+  return data.map((row, idx) => ({
+    rank: `#${idx + 1}`,
+    name: row.id === currentUserId ? `You (${row.display_name})` : row.display_name,
+    record: "Club member",
+    pts: Number(row.stakes_points ?? 0),
+    rating: Number(row.internal_rating ?? 3.5).toFixed(2),
+    isMe: row.id === currentUserId,
+  }));
+}
+
+export async function createClubInDb(
+  userId: string,
+  name: string
+): Promise<{ id: string; name: string; role: "Admin"; inviteCode: string } | null> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return null;
+
+  const inviteCode = `${name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase() || "TDK"}-${Math.floor(1000 + Math.random() * 9000)}`;
+  const { data, error } = await supabase
+    .from("clubs")
+    .insert({ name, invite_code: inviteCode, created_by: userId })
+    .select("id, name, invite_code")
+    .single();
+
+  if (error || !data) return null;
+
+  await supabase.from("club_members").insert({
+    club_id: data.id,
+    user_id: userId,
+    role: "admin",
+  });
+
+  return {
+    id: data.id,
+    name: data.name,
+    role: "Admin",
+    inviteCode: data.invite_code,
+  };
+}
+
+export async function fetchClubSessionsFromDb(
+  userId?: string | null
+): Promise<ClubSession[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return [];
+
+  const { data, error } = await supabase
+    .from("club_sessions")
+    .select("id, title, court_name, starts_at, max_players, session_rsvps(user_id, status)")
+    .order("starts_at", { ascending: true })
+    .limit(5);
+
+  if (error || !data) return [];
+
+  return data.map((row) => {
+    const rsvps = (row.session_rsvps ?? []) as { user_id: string; status: string }[];
+    const going = rsvps.filter((r) => r.status === "going");
+    return {
+      id: row.id,
+      title: row.title,
+      courtName: row.court_name,
+      timeLabel: new Date(row.starts_at).toLocaleString("en-US", {
+        weekday: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }),
+      goingCount: going.length,
+      maxPlayers: row.max_players,
+      isGoing: Boolean(userId && going.some((r) => r.user_id === userId)),
+    };
+  });
+}
+
+export async function toggleSessionRsvpInDb(
+  sessionId: string,
+  userId: string,
+  going: boolean
+): Promise<void> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return;
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return;
+
+  if (going) {
+    await supabase.from("session_rsvps").upsert({
+      session_id: sessionId,
+      user_id: userId,
+      status: "going",
+    });
+  } else {
+    await supabase
+      .from("session_rsvps")
+      .delete()
+      .eq("session_id", sessionId)
+      .eq("user_id", userId);
+  }
 }
