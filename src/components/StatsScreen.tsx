@@ -155,14 +155,18 @@ export function StatsScreen({
           </>
         )}
 
-        {/* D1 Bet Ledger */}
+        {/* Bet Game IOUs (03 Stats compact pills) vs D1 Bet Ledger (full cards) */}
         <div className="flex items-baseline justify-between">
           <h2 className="text-[14px] font-bold text-[var(--text-muted)]">
-            Friendly Stakes ({pendingCount} Pending)
+            {segment === "ledger"
+              ? `Friendly Stakes (${pendingCount} Pending)`
+              : `Bet Game IOUs (${pendingCount} Unsettled)`}
           </h2>
-          <span className="text-[11px] font-medium text-[var(--text-muted)]">
-            Payments happen outside TaraDink
-          </span>
+          {segment === "ledger" && (
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Payments happen outside TaraDink
+            </span>
+          )}
         </div>
 
         <div className="flex flex-col gap-2.5">
@@ -172,6 +176,56 @@ export function StatsScreen({
                 ? `${iou.counterparty} owes you`
                 : `You owe ${iou.counterparty}`;
             const isPending = iou.status === "pending";
+            const isSettleCta =
+              iou.direction === "owed_to_you" && iou.status === "pending";
+
+            if (segment !== "ledger") {
+              return (
+                <div
+                  key={iou.id}
+                  className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+                      {title}
+                    </div>
+                    <div className="tabular-nums text-[12px] font-medium text-[var(--text-muted)]">
+                      {iou.stakeLabel} · {iou.dateLabel}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveIou(iou);
+                      setSheetMode(iou.status === "settled" ? "dispute" : "settle");
+                    }}
+                    className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
+                    style={{
+                      backgroundColor:
+                        iou.status === "settled"
+                          ? "var(--accent-crisp-mint)"
+                          : iou.status === "disputed" || isSettleCta
+                            ? "var(--status-burnt-coral)"
+                            : "var(--status-soft-apricot)",
+                      color:
+                        iou.status === "settled"
+                          ? "var(--text-on-accent)"
+                          : iou.status === "disputed" || isSettleCta
+                            ? "#FFFFFF"
+                            : "var(--status-deep-rust)",
+                    }}
+                  >
+                    {iou.status === "settled"
+                      ? "Settled ✓"
+                      : iou.status === "disputed"
+                        ? "Disputed"
+                        : isSettleCta
+                          ? "Settle"
+                          : "Mark Paid"}
+                  </button>
+                </div>
+              );
+            }
 
             return (
               <button
@@ -223,7 +277,7 @@ export function StatsScreen({
           })}
         </div>
 
-        {ious.some((i) => i.status === "pending") && (
+        {segment === "ledger" && ious.some((i) => i.status === "pending") && (
           <button
             type="button"
             onClick={() => {

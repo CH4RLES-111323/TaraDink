@@ -32,6 +32,7 @@ export function ScoreScreen({
   const [quickB, setQuickB] = useState(String(match.scoreB));
   const [isOffline, setIsOffline] = useState(false);
   const [handoffRequested, setHandoffRequested] = useState(false);
+  const [lastAction, setLastAction] = useState<{ title: string; detail: string } | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -48,28 +49,55 @@ export function ScoreScreen({
 
   const formatTwo = (n: number) => String(n).padStart(2, "0");
 
-  const pushUpdate = (next: LiveMatchState) => {
+  const pushUpdate = (next: LiveMatchState, title?: string, detail?: string) => {
     setHistory((prev) => [...prev.slice(-20), match]);
     onUpdateMatch({ ...next, updatedAt: new Date().toISOString() });
+    if (title && detail) setLastAction({ title, detail });
   };
 
   const handlePoint = (team: "A" | "B") => {
     if (match.viewerOnly) return;
     if (team === "A") {
       if (match.servingTeam === "A") {
-        pushUpdate({ ...match, scoreA: match.scoreA + 1 });
+        const nextScore = match.scoreA + 1;
+        pushUpdate(
+          { ...match, scoreA: nextScore },
+          "Last action · Point added",
+          `Score updated to ${formatTwo(nextScore)}–${formatTwo(match.scoreB)}. Team A serves.`
+        );
       } else if (match.mode === "2v2" && match.serverNumber === 1) {
-        pushUpdate({ ...match, serverNumber: 2 });
+        pushUpdate(
+          { ...match, serverNumber: 2 },
+          "Last action · Server 2",
+          "Team B stays serving on Server 2."
+        );
       } else {
-        pushUpdate({ ...match, servingTeam: "A", serverNumber: 1 });
+        pushUpdate(
+          { ...match, servingTeam: "A", serverNumber: 1 },
+          "Last action · Side out",
+          `Team A now serves at ${formatTwo(match.scoreA)}–${formatTwo(match.scoreB)}–1.`
+        );
       }
     } else {
       if (match.servingTeam === "B") {
-        pushUpdate({ ...match, scoreB: match.scoreB + 1 });
+        const nextScore = match.scoreB + 1;
+        pushUpdate(
+          { ...match, scoreB: nextScore },
+          "Last action · Point added",
+          `Score updated to ${formatTwo(match.scoreA)}–${formatTwo(nextScore)}. Team B serves.`
+        );
       } else if (match.mode === "2v2" && match.serverNumber === 1) {
-        pushUpdate({ ...match, serverNumber: 2 });
+        pushUpdate(
+          { ...match, serverNumber: 2 },
+          "Last action · Server 2",
+          "Team A stays serving on Server 2."
+        );
       } else {
-        pushUpdate({ ...match, servingTeam: "B", serverNumber: 1 });
+        pushUpdate(
+          { ...match, servingTeam: "B", serverNumber: 1 },
+          "Last action · Side out",
+          `Team B now serves at ${formatTwo(match.scoreB)}–${formatTwo(match.scoreA)}–1.`
+        );
       }
     }
   };
@@ -77,13 +105,18 @@ export function ScoreScreen({
   const handleSideOut = () => {
     if (match.viewerOnly) return;
     if (match.mode === "2v2" && match.serverNumber === 1) {
-      pushUpdate({ ...match, serverNumber: 2 });
+      pushUpdate(
+        { ...match, serverNumber: 2 },
+        "Last action · Server 2",
+        `Team ${match.servingTeam} now on Server 2.`
+      );
     } else {
-      pushUpdate({
-        ...match,
-        servingTeam: match.servingTeam === "A" ? "B" : "A",
-        serverNumber: 1,
-      });
+      const nextTeam = match.servingTeam === "A" ? "B" : "A";
+      pushUpdate(
+        { ...match, servingTeam: nextTeam, serverNumber: 1 },
+        "Last action · Side out",
+        `Serve switched to Team ${nextTeam} (Server 1).`
+      );
     }
   };
 
@@ -93,6 +126,10 @@ export function ScoreScreen({
     if (!prev) return;
     setHistory((h) => h.slice(0, -1));
     onUpdateMatch(prev);
+    setLastAction({
+      title: "Last action · Point undone",
+      detail: `Score restored to ${formatTwo(prev.scoreA)}–${formatTwo(prev.scoreB)}. Team ${prev.servingTeam} still serves.`,
+    });
   };
 
   const handleConfirmBet = () => {
@@ -288,13 +325,22 @@ export function ScoreScreen({
       </header>
 
       <div className="flex flex-1 flex-col gap-3.5 p-4">
-        {/* B2/B6 Offline Banner */}
-        {isOffline && (
-          <div className="rounded-[12px] bg-[var(--status-soft-apricot)] px-3.5 py-2.5 text-[12px] font-bold text-[var(--status-deep-rust)]">
-            Offline · saved on this device. Points will sync when your
-            connection returns.
-          </div>
-        )}
+        {/* Autosave / Offline Status Row */}
+        <div className="flex items-center justify-between rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5 text-[12px]">
+          <span className="font-bold text-[var(--text-primary)]">
+            {isOffline ? "Offline mode" : "Autosave on"}
+          </span>
+          <span
+            className="font-semibold"
+            style={{
+              color: isOffline
+                ? "var(--status-deep-rust)"
+                : "var(--brand-primary-teal)",
+            }}
+          >
+            {isOffline ? "Saved on device" : "All changes synced"}
+          </span>
+        </div>
 
         {/* B3 Resume a saved match */}
         {draftMatch && (
@@ -468,6 +514,17 @@ export function ScoreScreen({
                 Save draft
               </button>
             </div>
+
+            {lastAction && (
+              <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5">
+                <div className="text-[12px] font-bold text-[var(--text-primary)]">
+                  {lastAction.title}
+                </div>
+                <div className="text-[12px] font-medium text-[var(--text-muted)]">
+                  {lastAction.detail}
+                </div>
+              </div>
+            )}
 
             {canFinish && !match.viewerOnly && (
               <button
