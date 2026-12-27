@@ -169,64 +169,75 @@ export function StatsScreen({
           {ious.map((iou) => {
             const title =
               iou.direction === "owed_to_you"
-                ? `${iou.counterparty} owes You`
+                ? `${iou.counterparty} owes you`
                 : `You owe ${iou.counterparty}`;
-            const isSettleCta =
-              iou.direction === "owed_to_you" && iou.status === "pending";
+            const isPending = iou.status === "pending";
 
             return (
-              <div
+              <button
                 key={iou.id}
-                className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-3"
+                type="button"
+                onClick={() => {
+                  setActiveIou(iou);
+                  setSheetMode(iou.status === "settled" ? "dispute" : "settle");
+                }}
+                className="pressable flex w-full flex-col gap-1 rounded-[14px] px-4 py-3.5 text-left"
+                style={{
+                  backgroundColor: isPending
+                    ? "var(--status-soft-apricot)"
+                    : "var(--surface-card)",
+                  border: isPending
+                    ? "none"
+                    : "1px solid var(--border-subtle)",
+                }}
               >
-                <div className="min-w-0">
-                  <div className="truncate text-[14px] font-bold text-[var(--text-primary)]">
-                    {title}
-                  </div>
-                  <div className="tabular-nums text-[12px] font-medium text-[var(--text-muted)]">
-                    {iou.stakeLabel} · {iou.dateLabel}
-                    {iou.status === "disputed" && iou.disputeNote
-                      ? ` · "${iou.disputeNote}"`
-                      : ""}
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveIou(iou);
-                    setSheetMode(iou.status === "settled" ? "dispute" : "settle");
-                  }}
-                  className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
+                <div
+                  className="text-[14px] font-bold"
                   style={{
-                    backgroundColor:
-                      iou.status === "settled"
-                        ? "var(--accent-crisp-mint)"
-                        : iou.status === "disputed"
-                          ? "var(--status-burnt-coral)"
-                          : isSettleCta
-                            ? "var(--status-burnt-coral)"
-                            : "var(--status-soft-apricot)",
-                    color:
-                      iou.status === "settled"
-                        ? "var(--text-on-accent)"
-                        : iou.status === "disputed" || isSettleCta
-                          ? "#FFFFFF"
-                          : "var(--status-deep-rust)",
+                    color: isPending
+                      ? "var(--status-deep-rust)"
+                      : "var(--text-primary)",
                   }}
                 >
                   {iou.status === "settled"
-                    ? "Settled ✓"
+                    ? `Settled · ${title}`
                     : iou.status === "disputed"
-                      ? "Disputed"
-                      : isSettleCta
-                        ? "Settle"
-                        : "Mark Paid"}
-                </button>
-              </div>
+                      ? `Disputed · ${title}`
+                      : `Pending · ${title}`}
+                </div>
+                <div
+                  className="tabular-nums text-[12px] font-medium"
+                  style={{
+                    color: isPending
+                      ? "var(--status-deep-rust)"
+                      : "var(--text-muted)",
+                  }}
+                >
+                  {iou.stakeLabel} · {iou.dateLabel}
+                  {iou.status === "disputed" && iou.disputeNote
+                    ? ` · ${iou.disputeNote}`
+                    : ""}
+                </div>
+              </button>
             );
           })}
         </div>
+
+        {ious.some((i) => i.status === "pending") && (
+          <button
+            type="button"
+            onClick={() => {
+              const first = ious.find((i) => i.status === "pending");
+              if (first) {
+                setActiveIou(first);
+                setSheetMode("settle");
+              }
+            }}
+            className="pressable mt-auto min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
+          >
+            Record a settlement
+          </button>
+        )}
       </div>
 
       {/* D2 Record Settlement / D3 Dispute Settlement Modal */}

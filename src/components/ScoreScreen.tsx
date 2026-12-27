@@ -491,59 +491,118 @@ export function ScoreScreen({
                 Math.max(0, Number.parseInt(quickB, 10) || 0)
               );
             }}
-            className="flex flex-col gap-4 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5"
+            className="flex flex-1 flex-col justify-between gap-4"
           >
-            <div>
-              <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
-                {view === "quick"
-                  ? "SCORE / FINISHED GAME"
-                  : "SCORE / RESULT REVIEW"}
+            <div className="flex flex-col gap-3.5">
+              <div>
+                <div className="text-[11px] font-bold tracking-wider text-[var(--text-muted)]">
+                  {view === "quick"
+                    ? "SCORE / FINISHED GAME"
+                    : "SCORE / RESULT REVIEW"}
+                </div>
+                <h2 className="mt-1 text-[24px] font-extrabold text-[var(--text-primary)]">
+                  {view === "quick"
+                    ? "Log a finished game"
+                    : "Update the final score"}
+                </h2>
+                <p className="mt-1 text-[13px] font-medium text-[var(--text-muted)]">
+                  {view === "quick"
+                    ? "Enter the final score. You'll review the result before it counts."
+                    : "Adjust the two totals, then return to review before posting."}
+                </p>
               </div>
-              <h2 className="mt-1 text-[18px] font-extrabold text-[var(--text-primary)]">
-                {view === "quick"
-                  ? "Log a finished game"
-                  : "Update the final score"}
-              </h2>
-              <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
-                {view === "quick"
-                  ? "Enter the final score. You'll review the result before it counts."
-                  : "Adjust the two totals, then return to review before posting."}
-              </p>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    Team A
+                  </div>
+                  <div className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+                    {match.teamAName}
+                  </div>
+                </div>
+                <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    Team B
+                  </div>
+                  <div className="truncate text-[14px] font-bold text-[var(--text-primary)]">
+                    {match.teamBName}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[12px] font-bold text-[var(--text-primary)]">
+                    Team A score
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={quickA}
+                    onChange={(e) => setQuickA(e.target.value)}
+                    className="tabular-nums min-h-[52px] w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 text-[20px] font-extrabold text-[var(--text-primary)]"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[12px] font-bold text-[var(--text-primary)]">
+                    Team B score
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    value={quickB}
+                    onChange={(e) => setQuickB(e.target.value)}
+                    className="tabular-nums min-h-[52px] w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 text-[20px] font-extrabold text-[var(--text-primary)]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 text-[13px]">
+                <div className="flex justify-between">
+                  <span className="text-[var(--text-muted)]">Rules</span>
+                  <span className="font-bold text-[var(--text-primary)]">
+                    {match.mode === "1v1" ? "Singles" : "Doubles"} · {match.targetScore}, win by 2
+                  </span>
+                </div>
+                {match.bet && (
+                  <div className="flex justify-between">
+                    <span className="text-[var(--text-muted)]">Friendly stake</span>
+                    <span className="font-bold text-[var(--text-primary)]">
+                      {match.bet.label}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
+                <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                  Live draft stays separate
+                </div>
+                <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
+                  Nothing will replace your live draft unless you confirm a
+                  result for the same match.
+                </p>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[var(--text-muted)]">
-                  {match.teamAName}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={quickA}
-                  onChange={(e) => setQuickA(e.target.value)}
-                  className="tabular-nums min-h-[54px] w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 text-center text-[26px] font-extrabold text-[var(--text-primary)]"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[var(--text-muted)]">
-                  {match.teamBName}
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={quickB}
-                  onChange={(e) => setQuickB(e.target.value)}
-                  className="tabular-nums min-h-[54px] w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 text-center text-[26px] font-extrabold text-[var(--text-primary)]"
-                />
-              </div>
+
+            <div className="flex flex-col gap-2">
+              <button
+                type="submit"
+                className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
+              >
+                Review result
+              </button>
+              <button
+                type="button"
+                onClick={() => setView("live")}
+                className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
+              >
+                Back to live scoring
+              </button>
             </div>
-            <button
-              type="submit"
-              className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
-            >
-              Review Result →
-            </button>
           </form>
         )}
 

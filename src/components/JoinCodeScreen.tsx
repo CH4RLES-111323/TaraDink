@@ -78,14 +78,14 @@ export function JoinCodeScreen({
                   ? onJoinClub(code.trim().toUpperCase())
                   : onViewLiveScore(code.trim().toUpperCase())
               }
-              className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
+              className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
             >
               View live score
             </button>
             <button
               type="button"
               onClick={() => setStatus("idle")}
-              className="pressable min-h-[46px] w-full whitespace-nowrap rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
+              className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
             >
               Enter a different code
             </button>
@@ -165,14 +165,14 @@ export function JoinCodeScreen({
         <div className="flex flex-col gap-2.5">
           <button
             type="submit"
-            className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
+            className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
           >
             {status === "error" ? "Try another code" : "Find invite or match"}
           </button>
           <button
             type="button"
             onClick={status === "error" ? onQuickGuest : onBack}
-            className="pressable min-h-[46px] w-full whitespace-nowrap rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
+            className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
           >
             {status === "error" ? "Quick Score as guest" : "Back to sign in"}
           </button>

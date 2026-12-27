@@ -104,14 +104,14 @@ export function GuestSetupScreen({
         <div className="flex flex-col gap-2.5">
           <button
             type="submit"
-            className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
+            className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
           >
             Continue to match setup
           </button>
           <button
             type="button"
             onClick={onBack}
-            className="pressable min-h-[44px] w-full whitespace-nowrap rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-[13px] font-bold text-[var(--text-muted)]"
+            className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2.5 text-[14px] font-bold text-[var(--text-primary)]"
           >
             Back to sign in
           </button>

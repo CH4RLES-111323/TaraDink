@@ -276,91 +276,147 @@ export function PlayScreen({
         </div>
       </div>
 
-      {/* B1 / B5 Match Setup Confirmation Sheet */}
+      {/* B1 / B5 Full-Screen Match Setup */}
       {confirmingSetup && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Match setup"
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-40 mx-auto flex min-h-[100svh] w-full max-w-[430px] flex-col bg-[var(--surface-canvas)]"
         >
-          <div className="flex w-full max-w-[390px] flex-col gap-3.5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
-            <div>
-              <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
-                PLAY / {courtName.toUpperCase()}
+          <header className="border-b border-[var(--border-subtle)] bg-[var(--surface-card)] px-5 pt-14 pb-4">
+            <div className="text-[11px] font-bold tracking-wider text-[var(--text-muted)]">
+              PLAY / {courtName.toUpperCase()}
+            </div>
+            <div className="mt-1 text-[18px] font-extrabold text-[var(--text-primary)]">
+              Match setup
+            </div>
+          </header>
+
+          <div className="flex flex-1 flex-col justify-between p-5">
+            <div className="flex flex-col gap-3.5">
+              <div>
+                <h2 className="text-[24px] font-extrabold text-[var(--text-primary)]">
+                  {openSpots > 0
+                    ? `Waiting for ${openSpots} player${openSpots > 1 ? "s" : ""}`
+                    : "Confirm the match"}
+                </h2>
+                <p className="mt-1 text-[13px] font-medium text-[var(--text-muted)]">
+                  {openSpots > 0
+                    ? `${selectedCount} of 4 spots filled. Pair the remaining two players or switch to singles.`
+                    : "Check the teams, rules, and friendly stake before anyone starts scoring."}
+                </p>
               </div>
-              <h2 className="mt-1 text-[20px] font-extrabold text-[var(--text-primary)]">
-                {openSpots > 0
-                  ? `Waiting for ${openSpots} player${openSpots > 1 ? "s" : ""}`
-                  : "Confirm the match"}
-              </h2>
-              <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
-                {openSpots > 0
-                  ? `${selectedCount} of 4 spots filled. Pair remaining players or switch to singles.`
-                  : "Check the teams, rules, and friendly stake before anyone starts scoring."}
-              </p>
-            </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  ["1v1", "Singles"],
-                  ["2v2", "Doubles"],
-                ] as const
-              ).map(([fmt, lbl]) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => setSetupFormat(fmt)}
-                  className="pressable min-h-[40px] rounded-[10px] text-[13px] font-bold"
-                  style={{
-                    backgroundColor:
-                      setupFormat === fmt
-                        ? "var(--surface-abyssal-teal)"
-                        : "var(--surface-canvas)",
-                    color:
-                      setupFormat === fmt ? "#FFFFFF" : "var(--text-primary)",
-                  }}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-bold text-[var(--text-primary)]">
+                  Format
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      ["1v1", "Singles"],
+                      ["2v2", "Doubles"],
+                    ] as const
+                  ).map(([fmt, lbl]) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      onClick={() => setSetupFormat(fmt)}
+                      className="pressable min-h-[46px] rounded-[12px] text-[14px] font-bold"
+                      style={{
+                        backgroundColor:
+                          setupFormat === fmt
+                            ? "var(--surface-abyssal-teal)"
+                            : "var(--surface-card)",
+                        color:
+                          setupFormat === fmt
+                            ? "#FFFFFF"
+                            : "var(--text-primary)",
+                        border:
+                          setupFormat === fmt
+                            ? "none"
+                            : "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-            <div className="flex items-center justify-between rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 py-2.5">
-              <span className="text-[12px] font-bold text-[var(--text-muted)]">
-                Target score
-              </span>
-              <div className="flex gap-1.5">
-                {([11, 15, 21] as const).map((pts) => (
-                  <button
-                    key={pts}
-                    type="button"
-                    onClick={() => setTargetScore(pts)}
-                    className="tabular-nums min-h-[30px] rounded-[8px] px-2.5 text-[12px] font-bold"
-                    style={{
-                      backgroundColor:
-                        targetScore === pts
-                          ? "var(--brand-primary-teal)"
-                          : "var(--surface-card)",
-                      color:
-                        targetScore === pts ? "#FFFFFF" : "var(--text-primary)",
-                    }}
-                  >
-                    {pts}
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    Team A
+                  </div>
+                  <div className="mt-0.5 text-[14px] font-bold text-[var(--text-primary)]">
+                    You &amp; {players.find((p) => p.selected)?.name.split(" ")[0] ?? "Marco"}
+                  </div>
+                </div>
+                <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
+                  <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                    Team B
+                  </div>
+                  <div className="mt-0.5 text-[14px] font-bold text-[var(--text-primary)]">
+                    {openSpots > 0 ? `${openSpots} spots open` : "Ken & Bea"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-[13px]">
+                <div className="flex justify-between">
+                  <span className="text-[var(--text-muted)]">Scoring</span>
+                  <span className="font-bold text-[var(--text-primary)]">Side-out</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-muted)]">Target</span>
+                  <div className="flex gap-1">
+                    {([11, 15, 21] as const).map((pts) => (
+                      <button
+                        key={pts}
+                        type="button"
+                        onClick={() => setTargetScore(pts)}
+                        className="tabular-nums rounded-[6px] px-2 py-0.5 text-[12px] font-bold"
+                        style={{
+                          backgroundColor:
+                            targetScore === pts
+                              ? "var(--surface-abyssal-teal)"
+                              : "transparent",
+                          color:
+                            targetScore === pts
+                              ? "#FFFFFF"
+                              : "var(--text-primary)",
+                        }}
+                      >
+                        {pts} · win by 2
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--text-muted)]">First serve</span>
+                  <span className="font-bold text-[var(--text-primary)]">Team A · server 2</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--text-muted)]">Scorekeeper</span>
+                  <span className="font-bold text-[var(--text-primary)]">You</span>
+                </div>
+              </div>
+
+              <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4">
+                <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                  {betEnabled ? `Friendly stake · ${betLabel}` : "No stake attached"}
+                </div>
+                <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
+                  {betEnabled
+                    ? `${betLabel}. All players confirm before start. Casual games can start with no stake.`
+                    : "Casual game with no friendly stake. You can attach one on the Play screen."}
+                </p>
               </div>
             </div>
 
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfirmingSetup(false)}
-                className="pressable min-h-[46px] flex-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[13px] font-bold text-[var(--text-primary)]"
-              >
-                Back
-              </button>
+            <div className="flex flex-col gap-2.5 pt-4">
               <button
                 type="button"
                 onClick={() => {
@@ -374,9 +430,16 @@ export function PlayScreen({
                     bonusPoints: betEnabled ? 25 : 0,
                   });
                 }}
-                className="pressable min-h-[46px] flex-1 rounded-[12px] bg-[var(--brand-primary-teal)] text-[13px] font-bold text-white"
+                className="pressable min-h-[50px] w-full rounded-[14px] bg-[var(--accent-optic-volt)] text-[15px] font-bold text-[var(--text-on-accent)]"
               >
-                Launch Scoreboard
+                Start live scoring
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingSetup(false)}
+                className="pressable min-h-[48px] w-full rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[14px] font-bold text-[var(--text-primary)]"
+              >
+                Back to pairing
               </button>
             </div>
           </div>
