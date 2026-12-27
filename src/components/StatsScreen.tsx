@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ModalDialog } from "@/components/ModalDialog";
 import type { PartnerSynergy } from "@/lib/scoring";
 import type { BetIOU, LeaderboardEntry, PlayerProfile } from "@/lib/types";
 
@@ -79,12 +80,12 @@ export function StatsScreen({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSegment(id)}
-                className="pressable min-h-[36px] whitespace-nowrap rounded-[9px] px-2 text-[12px]"
+                className="pressable min-h-[44px] whitespace-nowrap rounded-[9px] px-2 text-[12px]"
                 style={{
                   backgroundColor: active
                     ? "var(--surface-abyssal-teal)"
                     : "transparent",
-                  color: active ? "#FFFFFF" : "var(--text-muted)",
+                  color: active ? "var(--text-inverse)" : "var(--text-muted)",
                   fontWeight: active ? 700 : 500,
                 }}
               >
@@ -96,7 +97,7 @@ export function StatsScreen({
 
         {segment !== "ledger" && (
           <>
-            <h2 className="text-[14px] font-bold text-[var(--text-muted)]">
+            <h2 className="tabular-nums text-[14px] font-bold text-[var(--text-muted)]">
               {segment === "stakes"
                 ? "Club Stakes Leaderboard"
                 : "Internal Skill Rating"}
@@ -130,7 +131,7 @@ export function StatsScreen({
                       <div
                         className="truncate text-[14px] font-bold"
                         style={{
-                          color: row.isMe ? "#FFFFFF" : "var(--text-primary)",
+                          color: row.isMe ? "var(--text-inverse)" : "var(--text-primary)",
                         }}
                       >
                         {row.name}
@@ -182,7 +183,7 @@ export function StatsScreen({
 
         {/* Bet Game IOUs (03 Stats compact pills) vs D1 Bet Ledger (full cards) */}
         <div className="flex items-baseline justify-between">
-          <h2 className="text-[14px] font-bold text-[var(--text-muted)]">
+          <h2 className="tabular-nums text-[14px] font-bold text-[var(--text-muted)]">
             {segment === "ledger"
               ? `Friendly Stakes (${pendingCount} Pending)`
               : `Bet Game IOUs (${pendingCount} Unsettled)`}
@@ -224,7 +225,7 @@ export function StatsScreen({
                       setActiveIou(iou);
                       setSheetMode(iou.status === "settled" ? "dispute" : "settle");
                     }}
-                    className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
+                    className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
                     style={{
                       backgroundColor:
                         iou.status === "settled"
@@ -236,7 +237,7 @@ export function StatsScreen({
                         iou.status === "settled"
                           ? "var(--text-on-accent)"
                           : iou.status === "disputed" || isSettleCta
-                            ? "#FFFFFF"
+                            ? "var(--text-inverse)"
                             : "var(--status-deep-rust)",
                     }}
                   >
@@ -320,13 +321,13 @@ export function StatsScreen({
       </div>
 
       {/* D2 Record Settlement / D3 Dispute Settlement Modal */}
-      {activeIou && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Bet ledger action"
-          className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4"
-        >
+      <ModalDialog
+        open={Boolean(activeIou)}
+        onClose={() => setActiveIou(null)}
+        ariaLabel="Bet ledger action"
+        variant="sheet"
+      >
+        {activeIou && (
           <div className="flex w-full max-w-[390px] flex-col gap-3.5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
             <div>
               <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
@@ -367,14 +368,18 @@ export function StatsScreen({
 
             {sheetMode === "dispute" && (
               <div className="flex flex-col gap-1.5">
-                <label className="text-[12px] font-bold text-[var(--text-primary)]">
+                <label
+                  htmlFor="iou-dispute-note"
+                  className="text-[12px] font-bold text-[var(--text-primary)]"
+                >
                   What happened?
                 </label>
                 <input
+                  id="iou-dispute-note"
                   type="text"
                   value={disputeNote}
                   onChange={(e) => setDisputeNote(e.target.value)}
-                  className="min-h-[42px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 text-[13px] font-medium text-[var(--text-primary)]"
+                  className="min-h-[44px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 text-[13px] font-medium text-[var(--text-primary)]"
                 />
               </div>
             )}
@@ -395,7 +400,7 @@ export function StatsScreen({
                       onSettleIou(activeIou.id);
                       setActiveIou(null);
                     }}
-                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--brand-primary-teal)] text-[13px] font-bold text-white"
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--brand-primary-teal)] text-[13px] font-bold text-[var(--text-inverse)]"
                   >
                     Confirm Settled
                   </button>
@@ -415,7 +420,7 @@ export function StatsScreen({
                       onDisputeIou(activeIou.id, disputeNote.trim());
                       setActiveIou(null);
                     }}
-                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--status-burnt-coral)] text-[13px] font-bold text-white"
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--status-burnt-coral)] text-[13px] font-bold text-[var(--text-inverse)]"
                   >
                     Send dispute
                   </button>
@@ -423,8 +428,8 @@ export function StatsScreen({
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalDialog>
     </div>
   );
 }

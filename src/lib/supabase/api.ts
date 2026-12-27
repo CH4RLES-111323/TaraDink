@@ -198,9 +198,16 @@ export async function lookupJoinCodeInDb(code: string): Promise<
   return null;
 }
 
+export interface MatchPlayerInput {
+  userId?: string;
+  guestName?: string;
+  team: "A" | "B";
+}
+
 export async function createMatchInDb(
   userId: string,
-  match: LiveMatchState
+  match: LiveMatchState,
+  players?: MatchPlayerInput[]
 ): Promise<string | null> {
   const supabase = createSupabaseBrowserClient();
   if (!supabase) return null;
@@ -232,6 +239,21 @@ export async function createMatchInDb(
 
   if (error || !data) return null;
 
+  const playerRows =
+    players && players.length > 0
+      ? players.map((p) => {
+          const isUuid = Boolean(p.userId && /^[0-9a-f-]{36}$/i.test(p.userId));
+          return {
+            match_id: data.id,
+            user_id: isUuid ? (p.userId ?? null) : null,
+            guest_name: isUuid ? null : (p.guestName ?? "Player"),
+            team: p.team,
+          };
+        })
+      : [{ match_id: data.id, user_id: userId, guest_name: null, team: "A" as const }];
+
+  await supabase.from("match_players").insert(playerRows);
+
   if (match.bet) {
     await supabase.from("bet_ledgers").insert({
       match_id: data.id,
@@ -245,6 +267,93 @@ export async function createMatchInDb(
   }
 
   return data.id;
+}
+
+export async function completeMatchInDb(match: LiveMatchState): Promise<boolean> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return false;
+
+  if (!/^[0-9a-f-]{36}$/i.test(match.id)) {
+    await syncMatchToDb(match);
+    return false;
+  }
+
+  const { error } = await supabase.rpc("complete_match_and_award_points", {
+    p_match_id: match.id,
+    p_score_a: match.scoreA,
+    p_score_b: match.scoreB,
+    p_bonus_points: match.bet ? match.bet.bonusPoints : 0,
+  });
+
+  if (error) {
+    await syncMatchToDb(match);
+    return false;
+  }
+
+  return true;
+}
+
+export async function flushOfflineMatchesToDb(
+  userId: string,
+  matches: CompletedMatch[]
+): Promise<CompletedMatch[]> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return matches;
+
+  const updated: CompletedMatch[] = [];
+  for (const m of matches) {
+    if (!m.offlineQueued) {
+      updated.push(m);
+      continue;
+    }
+
+    const liveEquivalent: LiveMatchState = {
+      id: m.id,
+      courtName: m.courtName,
+      mode: m.mode,
+      targetScore: 11,
+      teamAName: m.teamAName,
+      teamBName: m.teamBName,
+      scoreA: m.scoreA,
+      scoreB: m.scoreB,
+      servingTeam: "A",
+      serverNumber: 2,
+      scorerName: "You",
+      scorerLockedToYou: true,
+      isGuestMatch: m.isGuestMatch,
+      bet: m.betLabel
+        ? {
+            label: m.betLabel,
+            bonusPoints: m.stakesDelta,
+            confirmedA: true,
+            confirmedB: true,
+          }
+        : null,
+      status: "completed",
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (/^[0-9a-f-]{36}$/i.test(m.id)) {
+      const ok = await completeMatchInDb(liveEquivalent);
+      updated.push(ok ? { ...m, offlineQueued: false } : m);
+      continue;
+    }
+
+    const dbId = await createMatchInDb(userId, liveEquivalent);
+    if (!dbId) {
+      updated.push(m);
+      continue;
+    }
+
+    const ok = await completeMatchInDb({ ...liveEquivalent, id: dbId });
+    updated.push({
+      ...m,
+      id: dbId,
+      offlineQueued: !ok,
+    });
+  }
+
+  return updated;
 }
 
 export async function syncMatchToDb(match: LiveMatchState): Promise<void> {
@@ -377,6 +486,39 @@ export async function fetchLeaderboardFromDb(
     rating: Number(row.internal_rating ?? 3.5).toFixed(2),
     isMe: row.id === currentUserId,
   }));
+}
+
+export async function joinClubByCodeInDb(
+  code: string,
+  userId: string
+): Promise<{ id: string; name: string; role: "Member"; inviteCode: string } | null> {
+  const supabase = createSupabaseBrowserClient();
+  if (!supabase) return null;
+
+  const clean = code.trim().toUpperCase();
+  const { data: clubRow, error: clubError } = await supabase
+    .from("clubs")
+    .select("id, name, invite_code")
+    .eq("invite_code", clean)
+    .maybeSingle();
+
+  if (clubError || !clubRow) return null;
+
+  const { error: memberError } = await supabase.from("club_members").insert({
+    club_id: clubRow.id,
+    user_id: userId,
+    role: "member",
+  });
+
+  // Ignore unique violation if the user is already a member of this club
+  if (memberError && memberError.code !== "23505") return null;
+
+  return {
+    id: clubRow.id,
+    name: clubRow.name,
+    role: "Member",
+    inviteCode: clubRow.invite_code,
+  };
 }
 
 export async function createClubInDb(

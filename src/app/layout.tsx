@@ -40,6 +40,13 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={plusJakarta.variable} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(JSON.parse(localStorage.getItem("taradink.theme.v1")||"false")){document.documentElement.classList.add("dark");}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-[100svh] bg-[var(--surface-canvas)] text-[var(--text-primary)]">
         <div className="mx-auto min-h-[100svh] w-full max-w-[430px] shadow-sm">
           {children}

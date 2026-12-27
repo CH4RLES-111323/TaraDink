@@ -6,7 +6,10 @@ import type { LiveMatchState } from "@/lib/types";
 
 interface JoinCodeScreenProps {
   onViewLiveScore: (code: string, remoteMatch?: LiveMatchState) => void;
-  onJoinClub: (code: string) => void;
+  onJoinClub: (
+    code: string,
+    club?: { id: string; name: string; inviteCode: string }
+  ) => void;
   onQuickGuest: () => void;
   onBack: () => void;
 }
@@ -21,7 +24,11 @@ export function JoinCodeScreen({
 }: JoinCodeScreenProps) {
   const [code, setCode] = useState("4829");
   const [status, setStatus] = useState<"idle" | "checking" | "error" | "accepted">("idle");
+  const [acceptedKind, setAcceptedKind] = useState<"match" | "club" | null>(null);
   const [foundMatch, setFoundMatch] = useState<LiveMatchState | undefined>(undefined);
+  const [foundClub, setFoundClub] = useState<
+    { id: string; name: string; inviteCode: string } | undefined
+  >(undefined);
 
   const handleFind = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,14 +37,30 @@ export function JoinCodeScreen({
     const dbResult = await lookupJoinCodeInDb(normalized);
     if (dbResult?.kind === "match") {
       setFoundMatch(dbResult.match);
+      setFoundClub(undefined);
+      setAcceptedKind("match");
       setStatus("accepted");
       return;
     }
-    if (dbResult?.kind === "club" || VALID_CODES.has(normalized)) {
+    if (dbResult?.kind === "club") {
       setFoundMatch(undefined);
+      setFoundClub({
+        id: dbResult.clubId,
+        name: dbResult.clubName,
+        inviteCode: dbResult.inviteCode,
+      });
+      setAcceptedKind("club");
       setStatus("accepted");
       return;
     }
+    if (VALID_CODES.has(normalized)) {
+      setFoundMatch(undefined);
+      setFoundClub(undefined);
+      setAcceptedKind(normalized.startsWith("BGC") ? "club" : "match");
+      setStatus("accepted");
+      return;
+    }
+    setAcceptedKind(null);
     setStatus("error");
   };
 
@@ -84,18 +107,26 @@ export function JoinCodeScreen({
           <div className="flex flex-col gap-2.5">
             <button
               type="button"
-              onClick={() =>
-                code.trim().toUpperCase().startsWith("BGC")
-                  ? onJoinClub(code.trim().toUpperCase())
-                  : onViewLiveScore(code.trim().toUpperCase(), foundMatch)
-              }
+              onClick={() => {
+                const normalized = code.trim().toUpperCase();
+                if (acceptedKind === "club") {
+                  onJoinClub(normalized, foundClub);
+                } else {
+                  onViewLiveScore(normalized, foundMatch);
+                }
+              }}
               className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
             >
-              View live score
+              {acceptedKind === "club" ? "Join club" : "View live score"}
             </button>
             <button
               type="button"
-              onClick={() => setStatus("idle")}
+              onClick={() => {
+                setStatus("idle");
+                setAcceptedKind(null);
+                setFoundClub(undefined);
+                setFoundMatch(undefined);
+              }}
               className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
             >
               Enter a different code
@@ -137,6 +168,8 @@ export function JoinCodeScreen({
             <input
               id="join-code-input"
               type="text"
+              autoCapitalize="characters"
+              aria-invalid={status === "error"}
               value={code}
               onChange={(e) => {
                 setCode(e.target.value);

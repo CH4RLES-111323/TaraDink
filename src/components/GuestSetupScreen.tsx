@@ -77,7 +77,7 @@ export function GuestSetupScreen({
                       backgroundColor: selected
                         ? "var(--surface-abyssal-teal)"
                         : "var(--surface-card)",
-                      color: selected ? "#FFFFFF" : "var(--text-primary)",
+                      color: selected ? "var(--text-inverse)" : "var(--text-primary)",
                       border: selected
                         ? "none"
                         : "1px solid var(--border-subtle)",

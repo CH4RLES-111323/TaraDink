@@ -7,6 +7,7 @@ const KEYS = {
   matches: "taradink.matches.v1",
   ious: "taradink.ious.v1",
   theme: "taradink.theme.v1",
+  activeTab: "taradink.activeTab.v1",
 } as const;
 
 export const DEFAULT_PROFILE: PlayerProfile = {

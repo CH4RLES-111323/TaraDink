@@ -86,7 +86,7 @@ export function OnboardingScreen({
                       <div
                         className="text-[14px] font-bold"
                         style={{
-                          color: selected ? "#FFFFFF" : "var(--text-primary)",
+                          color: selected ? "var(--text-inverse)" : "var(--text-primary)",
                         }}
                       >
                         {title}

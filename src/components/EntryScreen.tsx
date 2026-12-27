@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 interface EntryScreenProps {
-  onGoogleSignIn: () => void;
-  onMagicLink: (email: string) => void;
+  onGoogleSignIn: () => Promise<{ error?: string } | void>;
+  onMagicLink: (email: string) => Promise<{ error?: string } | void>;
   onGuestQuickScore: () => void;
   onJoinWithCode: () => void;
 }
@@ -17,12 +17,27 @@ export function EntryScreen({
 }: EntryScreenProps) {
   const [email, setEmail] = useState("");
   const [linkSent, setLinkSent] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  const handleSendLink = (e: React.FormEvent) => {
+  const handleGoogleClick = async () => {
+    setAuthError(null);
+    const res = await onGoogleSignIn();
+    if (res?.error) {
+      setAuthError(res.error);
+    }
+  };
+
+  const handleSendLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim()) return;
+    setAuthError(null);
+    const res = await onMagicLink(email.trim());
+    if (res?.error) {
+      setLinkSent(false);
+      setAuthError(res.error);
+      return;
+    }
     setLinkSent(true);
-    setTimeout(() => onMagicLink(email.trim()), 450);
   };
 
   return (
@@ -107,7 +122,7 @@ export function EntryScreen({
 
         <button
           type="button"
-          onClick={onGoogleSignIn}
+          onClick={handleGoogleClick}
           className="pressable flex min-h-[48px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0">
@@ -138,18 +153,41 @@ export function EntryScreen({
           <input
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            required
+            autoComplete="email"
+            inputMode="email"
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (linkSent) setLinkSent(false);
+              if (authError) setAuthError(null);
+            }}
             placeholder="you@email.com"
             aria-label="Email address for magic link"
             className="min-w-0 flex-1 bg-transparent text-[14px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <button
             type="submit"
-            className="pressable min-h-[38px] whitespace-nowrap rounded-[10px] bg-[var(--surface-abyssal-teal)] px-3.5 py-2 text-[12px] font-bold text-white"
+            className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] bg-[var(--surface-abyssal-teal)] px-3.5 py-2 text-[12px] font-bold text-[var(--text-inverse)]"
           >
             {linkSent ? "Sent ✓" : "Send Link"}
           </button>
         </form>
+        {linkSent && !authError && (
+          <p
+            role="status"
+            className="rounded-[10px] bg-[var(--accent-crisp-mint)]/25 px-3 py-2 text-[12px] font-bold text-[var(--brand-primary-teal)]"
+          >
+            Check your email for the sign-in link.
+          </p>
+        )}
+        {authError && (
+          <p
+            role="alert"
+            className="rounded-[10px] bg-[var(--status-soft-apricot)] px-3 py-2 text-[12px] font-bold text-[var(--status-deep-rust)]"
+          >
+            {authError}
+          </p>
+        )}
       </section>
     </main>
   );

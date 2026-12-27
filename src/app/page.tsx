@@ -22,6 +22,7 @@ import {
   writeStorage,
 } from "@/lib/storage";
 import {
+  completeMatchInDb,
   createClubInDb,
   createMatchInDb,
   fetchActiveCheckInsFromDb,
@@ -30,12 +31,15 @@ import {
   fetchLeaderboardFromDb,
   fetchProfileFromDb,
   fetchRecentMatchesFromDb,
+  flushOfflineMatchesToDb,
   getAuthUserId,
+  joinClubByCodeInDb,
   syncMatchToDb,
   toggleSessionRsvpInDb,
   updateBetLedgerInDb,
   upsertCheckInToDb,
   upsertProfileToDb,
+  type MatchPlayerInput,
 } from "@/lib/supabase/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
@@ -85,6 +89,10 @@ export default function HomePage() {
   const [authUserId, setAuthUserId] = useState<string | null>(null);
 
   useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
     const savedTheme = readStorage<boolean>("theme", false);
     setDarkMode(savedTheme);
     document.documentElement.classList.toggle("dark", savedTheme);
@@ -106,6 +114,9 @@ export default function HomePage() {
 
     const savedIous = readStorage<BetIOU[] | null>("ious", null);
     if (savedIous) setIous(savedIous);
+
+    const savedTab = readStorage<AppTab | null>("activeTab", null);
+    if (savedTab) setActiveTab(savedTab);
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) return;
@@ -190,6 +201,19 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!authUserId) return;
+    const handleOnline = () => {
+      if (!matches.some((m) => m.offlineQueued)) return;
+      void flushOfflineMatchesToDb(authUserId, matches).then((updated) => {
+        setMatches(updated);
+        writeStorage("matches", updated);
+      });
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [authUserId, matches]);
+
   const toggleDarkMode = () => {
     setDarkMode((prev) => {
       const next = !prev;
@@ -260,20 +284,23 @@ export default function HomePage() {
 
   const handleStartMatch = (options: {
     mode: "1v1" | "2v2";
+    targetScore: 11 | 15 | 21;
     courtName: string;
     betLabel: string;
     bonusPoints: number;
   }) => {
     const paired = courtPlayers.filter((p) => p.selected);
     const partner = paired[0]?.name.split(" ")[0] ?? "Marco";
-    const opp1 = paired[1]?.name.split(" ")[0] ?? "Ken";
+    const opp1 =
+      (options.mode === "1v1" ? paired[0] : paired[1])?.name.split(" ")[0] ??
+      "Ken";
     const opp2 = paired[2]?.name.split(" ")[0] ?? "Bea";
 
     const nextMatch: LiveMatchState = {
       id: `match-${Date.now()}`,
       courtName: options.courtName || "Court 2",
       mode: options.mode,
-      targetScore: 11,
+      targetScore: options.targetScore,
       teamAName:
         options.mode === "1v1" ? profile.displayName : `You & ${partner}`,
       teamBName: options.mode === "1v1" ? opp1 : `${opp1} & ${opp2}`,
@@ -298,10 +325,35 @@ export default function HomePage() {
     setLiveMatch(nextMatch);
     writeStorage("liveMatch", nextMatch);
     setActiveTab("score");
+    writeStorage("activeTab", "score");
 
     if (authUserId) {
+      const toPlayerInput = (
+        player: CourtPlayer | undefined,
+        fallbackName: string,
+        team: "A" | "B"
+      ): MatchPlayerInput => {
+        if (player && !player.isGuest && /^[0-9a-f-]{36}$/i.test(player.id)) {
+          return { userId: player.id, team };
+        }
+        return { guestName: player?.name ?? fallbackName, team };
+      };
+
+      const matchPlayers: MatchPlayerInput[] =
+        options.mode === "1v1"
+          ? [
+              { userId: authUserId, team: "A" },
+              toPlayerInput(paired[1] ?? paired[0], opp1, "B"),
+            ]
+          : [
+              { userId: authUserId, team: "A" },
+              toPlayerInput(paired[0], partner, "A"),
+              toPlayerInput(paired[1], opp1, "B"),
+              toPlayerInput(paired[2], opp2, "B"),
+            ];
+
       void upsertCheckInToDb(authUserId, nextMatch.courtName, profile.skillTier);
-      void createMatchInDb(authUserId, nextMatch).then((dbId) => {
+      void createMatchInDb(authUserId, nextMatch, matchPlayers).then((dbId) => {
         if (dbId) {
           const synced = { ...nextMatch, id: dbId };
           setLiveMatch(synced);
@@ -353,6 +405,8 @@ export default function HomePage() {
       wonByUser: won,
       betLabel: finalMatch.bet?.label,
       stakesDelta,
+      offlineQueued: finalMatch.offlineQueued,
+      isGuestMatch: finalMatch.isGuestMatch,
     };
 
     const nextMatches = [completed, ...matches];
@@ -382,9 +436,17 @@ export default function HomePage() {
       writeStorage("ious", nextIous);
     }
 
+    const completedLive: LiveMatchState = {
+      ...finalMatch,
+      status: "completed",
+    };
+    setLiveMatch(completedLive);
+    writeStorage("liveMatch", completedLive);
     setDraftMatch(null);
     writeStorage("draftMatch", null);
-    if (authUserId) void syncMatchToDb(finalMatch);
+    if (authUserId && !finalMatch.offlineQueued) {
+      void completeMatchInDb(finalMatch);
+    }
   };
 
   const handleSettleIou = (iouId: string) => {
@@ -407,27 +469,32 @@ export default function HomePage() {
     if (authUserId) void updateBetLedgerInDb(iouId, "disputed", note);
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<{ error?: string }> => {
     const supabase = createSupabaseBrowserClient();
     if (supabase) {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: window.location.origin },
       });
-      if (!error) return;
+      if (error) return { error: error.message };
+      return {};
     }
     setStage("onboarding");
+    return {};
   };
 
-  const handleMagicLink = async (email: string) => {
+  const handleMagicLink = async (email: string): Promise<{ error?: string }> => {
     const supabase = createSupabaseBrowserClient();
     if (supabase) {
-      await supabase.auth.signInWithOtp({
+      const { error } = await supabase.auth.signInWithOtp({
         email,
         options: { emailRedirectTo: window.location.origin },
       });
+      if (error) return { error: error.message };
+      return {};
     }
     setStage("onboarding");
+    return {};
   };
 
   if (stage === "entry") {
@@ -445,17 +512,47 @@ export default function HomePage() {
     return (
       <JoinCodeScreen
         onViewLiveScore={(_code, remoteMatch) => {
-          setLiveMatch(
-            remoteMatch ?? {
-              ...INITIAL_LIVE_MATCH,
-              viewerOnly: true,
-              scorerName: "Alex D.",
-            }
-          );
+          const nextLive = remoteMatch ?? {
+            ...INITIAL_LIVE_MATCH,
+            viewerOnly: true,
+            scorerName: "Alex D.",
+          };
+          setLiveMatch(nextLive);
+          writeStorage("liveMatch", nextLive);
           setStage("app");
           setActiveTab("score");
+          writeStorage("activeTab", "score");
         }}
-        onJoinClub={() => {
+        onJoinClub={async (code, club) => {
+          if (authUserId) {
+            const joined = await joinClubByCodeInDb(code, authUserId);
+            if (joined) {
+              const exists = profile.clubs.some((c) => c.id === joined.id);
+              const next = exists
+                ? profile
+                : { ...profile, clubs: [joined, ...profile.clubs] };
+              setProfile(next);
+              writeStorage("profile", next);
+              setStage("app");
+              setActiveTab("play");
+              writeStorage("activeTab", "play");
+              return;
+            }
+          }
+          if (club) {
+            const localClub = {
+              id: club.id,
+              name: club.name,
+              role: "Member" as const,
+              inviteCode: club.inviteCode,
+            };
+            const exists = profile.clubs.some((c) => c.id === localClub.id);
+            const next = exists
+              ? profile
+              : { ...profile, clubs: [localClub, ...profile.clubs] };
+            setProfile(next);
+            writeStorage("profile", next);
+          }
           setStage("onboarding");
         }}
         onQuickGuest={() => setStage("guest-setup")}
@@ -468,8 +565,12 @@ export default function HomePage() {
     return (
       <GuestSetupScreen
         onContinue={(displayName, mode) => {
-          setProfile({ ...DEFAULT_PROFILE, isGuest: true, displayName });
-          setLiveMatch({
+          const guestProfile: PlayerProfile = {
+            ...DEFAULT_PROFILE,
+            isGuest: true,
+            displayName,
+          };
+          const guestMatch: LiveMatchState = {
             ...INITIAL_LIVE_MATCH,
             mode,
             scoreA: 0,
@@ -478,9 +579,14 @@ export default function HomePage() {
             isGuestMatch: true,
             viewerOnly: false,
             bet: null,
-          });
+          };
+          setProfile(guestProfile);
+          setLiveMatch(guestMatch);
           setStage("app");
           setActiveTab("score");
+          writeStorage("profile", guestProfile);
+          writeStorage("liveMatch", guestMatch);
+          writeStorage("activeTab", "score");
         }}
         onBack={() => setStage("entry")}
       />
@@ -498,6 +604,7 @@ export default function HomePage() {
           writeStorage("profile", next);
           setStage("app");
           setActiveTab("play");
+          writeStorage("activeTab", "play");
           if (authUserId) {
             void upsertProfileToDb(authUserId, displayName, skillTier).then(
               (dbProf) => {
@@ -538,6 +645,10 @@ export default function HomePage() {
           onDiscardDraft={handleDiscardDraft}
           onCompleteMatch={handleCompleteMatch}
           onKeepGuestAccount={() => setStage("entry")}
+          onGoToPlay={() => {
+            setActiveTab("play");
+            writeStorage("activeTab", "play");
+          }}
         />
       )}
 
@@ -564,6 +675,7 @@ export default function HomePage() {
             const supabase = createSupabaseBrowserClient();
             if (supabase) await supabase.auth.signOut();
             writeStorage("profile", null);
+            writeStorage("activeTab", null);
             setStage("entry");
           }}
         />
@@ -571,7 +683,10 @@ export default function HomePage() {
 
       <BottomNav
         activeTab={activeTab}
-        onSelect={setActiveTab}
+        onSelect={(tab) => {
+          setActiveTab(tab);
+          writeStorage("activeTab", tab);
+        }}
         hasDraft={draftMatch !== null}
       />
 
@@ -582,6 +697,7 @@ export default function HomePage() {
           onClose={() => setStoryModal(null)}
           profile={profile}
           matches={matches}
+          leaderboard={leaderboard}
         />
       )}
     </div>

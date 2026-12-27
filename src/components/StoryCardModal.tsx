@@ -2,7 +2,13 @@
 
 import { useState } from "react";
 import { Download, Share2, X } from "lucide-react";
-import type { CompletedMatch, PlayerProfile, StoryTemplate } from "@/lib/types";
+import { ModalDialog } from "@/components/ModalDialog";
+import type {
+  CompletedMatch,
+  LeaderboardEntry,
+  PlayerProfile,
+  StoryTemplate,
+} from "@/lib/types";
 
 interface StoryCardModalProps {
   template: StoryTemplate;
@@ -10,6 +16,7 @@ interface StoryCardModalProps {
   onClose: () => void;
   profile: PlayerProfile;
   matches: CompletedMatch[];
+  leaderboard?: LeaderboardEntry[];
 }
 
 export function StoryCardModal({
@@ -18,9 +25,29 @@ export function StoryCardModal({
   onClose,
   profile,
   matches,
+  leaderboard,
 }: StoryCardModalProps) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const latest = matches[0];
+  const wins = matches.filter((m) => m.wonByUser).length;
+  const losses = matches.length - wins;
+  const winRatePct =
+    matches.length > 0 ? `${Math.round((wins / matches.length) * 100)}%` : "0%";
+  const winRateDetail =
+    matches.length > 0
+      ? `${((wins / matches.length) * 100).toFixed(1)}%`
+      : "0.0%";
+  const ptDiffNum = matches.reduce((sum, m) => sum + (m.scoreA - m.scoreB), 0);
+  const ptDiff = ptDiffNum >= 0 ? `+${ptDiffNum}` : String(ptDiffNum);
+  let winStreak = 0;
+  for (const m of matches) {
+    if (m.wonByUser) winStreak++;
+    else break;
+  }
+  const recentStakes = matches.reduce((sum, m) => sum + (m.stakesDelta || 0), 0);
+  const myRank =
+    leaderboard?.find((r) => r.isMe)?.rank ?? (profile.isGuest ? "GUEST" : "#1");
+  const clubLabel = profile.clubs[0]?.name.toUpperCase() ?? "TARADINK CLUB";
 
   const renderCanvasBlob = async (): Promise<Blob | null> => {
     const canvas = document.createElement("canvas");
@@ -94,14 +121,18 @@ export function StoryCardModal({
       ctx.fill();
       ctx.fillStyle = "#042F2E";
       ctx.font = "800 30px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("RECENT FORM · +42 STAKES PTS", 540, 489);
+      ctx.fillText(`RECENT FORM · +${recentStakes} STAKES PTS`, 540, 489);
 
       ctx.font = "800 185px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("5 — 1", 540, 710);
+      ctx.fillText(`${wins} — ${losses}`, 540, 710);
 
       ctx.fillStyle = "#475569";
       ctx.font = "700 40px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(`${profile.displayName} · Track 30th Courts`, 540, 790);
+      ctx.fillText(
+        `${profile.displayName} · ${latest?.courtName ?? "Track 30th Courts"}`,
+        540,
+        790
+      );
     } else {
       ctx.fillStyle = "#042F2E";
       ctx.beginPath();
@@ -110,14 +141,14 @@ export function StoryCardModal({
       ctx.fillStyle = "#5EEAD4";
       ctx.font = "800 28px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(
-        `BGC PICKLE CLUB · ${profile.stakesPoints} STAKES PTS`,
+        `${clubLabel} · ${profile.stakesPoints} STAKES PTS`,
         540,
         608
       );
 
       ctx.fillStyle = "#D2F83F";
       ctx.font = "800 240px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("#2", 540, 890);
+      ctx.fillText(myRank, 540, 890);
 
       ctx.fillStyle = "#FFFFFF";
       ctx.font = "800 44px 'Plus Jakarta Sans', sans-serif";
@@ -134,14 +165,14 @@ export function StoryCardModal({
     const cols =
       template === "recent"
         ? [
-            ["83%", "WIN RATE"],
-            ["+28", "PT DIFF"],
-            ["3", "WIN STREAK"],
+            [winRatePct, "WIN RATE"],
+            [ptDiff, "PT DIFF"],
+            [String(winStreak), "WIN STREAK"],
           ]
         : [
             [profile.internalRating.toFixed(2), "RATING"],
-            ["70.6%", "WIN RATE"],
-            ["#2", "CLUB RANK"],
+            [winRateDetail, "WIN RATE"],
+            [myRank, "CLUB RANK"],
           ];
 
     cols.forEach(([val, lbl], idx) => {
@@ -187,48 +218,53 @@ export function StoryCardModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="9:16 Story Share Card"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-black/80 p-4"
+    <ModalDialog
+      open={true}
+      onClose={onClose}
+      ariaLabel="9:16 Story Share Card"
+      variant="fullscreen"
+      darkBackdrop
     >
-      <div className="flex w-full max-w-[390px] items-center justify-between">
-        <div className="flex gap-1.5">
-          {(
-            [
-              ["result", "Game Result"],
-              ["recent", "Recent Stats"],
-              ["total", "Total & Rank"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onChangeTemplate(id)}
-              className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3 text-[11px] font-bold"
-              style={{
-                backgroundColor:
-                  template === id
-                    ? "var(--accent-optic-volt)"
-                    : "rgba(255,255,255,0.14)",
-                color: template === id ? "#042F2E" : "#FFFFFF",
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="flex min-h-[100svh] w-full flex-col items-center justify-between p-4">
+        <div className="flex w-full max-w-[390px] items-center justify-between gap-2">
+          <div className="flex gap-1.5">
+            {(
+              [
+                ["result", "Game Result"],
+                ["recent", "Recent Stats"],
+                ["total", "Total & Rank"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onChangeTemplate(id)}
+                className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3 text-[11px] font-bold"
+                style={{
+                  backgroundColor:
+                    template === id
+                      ? "var(--accent-optic-volt)"
+                      : "rgba(255,255,255,0.14)",
+                  color:
+                    template === id
+                      ? "var(--text-on-accent)"
+                      : "var(--text-inverse)",
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close story preview"
-          className="pressable flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full bg-white/15 text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close story preview"
+            className="pressable flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-white/15 text-[var(--text-inverse)]"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
       {/* 9:16 Card Preview */}
       <div
@@ -286,25 +322,25 @@ export function StoryCardModal({
 
         {template === "recent" && (
           <div className="flex flex-col items-center gap-2.5 text-center">
-            <span className="rounded-full bg-[#5EEAD4] px-3 py-1 text-[10px] font-extrabold text-[#042F2E]">
-              RECENT FORM · +42 STAKES PTS
+            <span className="tabular-nums rounded-full bg-[#5EEAD4] px-3 py-1 text-[10px] font-extrabold text-[#042F2E]">
+              RECENT FORM · +{recentStakes} STAKES PTS
             </span>
             <span className="tabular-nums text-[56px] font-extrabold leading-none text-[#042F2E]">
-              5 — 1
+              {wins} — {losses}
             </span>
             <span className="text-[12px] font-bold text-[#475569]">
-              {profile.displayName} · Track 30th Courts
+              {profile.displayName} · {latest?.courtName ?? "Track 30th Courts"}
             </span>
           </div>
         )}
 
         {template === "total" && (
           <div className="flex flex-col items-center gap-2 text-center">
-            <span className="rounded-full bg-[#042F2E] px-3 py-1 text-[10px] font-extrabold text-[#5EEAD4]">
-              BGC PICKLE CLUB · {profile.stakesPoints} PTS
+            <span className="tabular-nums rounded-full bg-[#042F2E] px-3 py-1 text-[10px] font-extrabold text-[#5EEAD4]">
+              {clubLabel} · {profile.stakesPoints} PTS
             </span>
             <span className="tabular-nums text-[72px] font-extrabold leading-none text-[#D2F83F]">
-              #2
+              {myRank}
             </span>
             <span className="text-[14px] font-extrabold text-white">
               CLUB STAKES RANK
@@ -321,14 +357,14 @@ export function StoryCardModal({
         >
           {(template === "recent"
             ? [
-                ["83%", "WIN RATE"],
-                ["+28", "PT DIFF"],
-                ["3", "STREAK"],
+                [winRatePct, "WIN RATE"],
+                [ptDiff, "PT DIFF"],
+                [String(winStreak), "STREAK"],
               ]
             : [
                 [profile.internalRating.toFixed(2), "RATING"],
-                ["70.6%", "WIN RATE"],
-                ["#2", "RANK"],
+                [winRateDetail, "WIN RATE"],
+                [myRank, "RANK"],
               ]
           ).map(([val, lbl]) => (
             <div key={lbl} className="flex flex-col">
@@ -356,13 +392,14 @@ export function StoryCardModal({
         <button
           type="button"
           onClick={handleShare}
-          className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[14px] font-extrabold text-[#042F2E]"
+          className="pressable flex min-h-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[14px] font-extrabold text-[var(--text-on-accent)]"
         >
           <Share2 className="h-4 w-4" />
           Share / Save 9:16 PNG
           <Download className="h-4 w-4" />
         </button>
       </div>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Plus, QrCode } from "lucide-react";
+import { ModalDialog } from "@/components/ModalDialog";
 import type { ClubSession, CourtPlayer, PlayScope, SkillTier } from "@/lib/types";
 
 interface PlayScreenProps {
@@ -14,6 +15,7 @@ interface PlayScreenProps {
   onAddGuest: (name: string, tier: SkillTier) => void;
   onStartMatch: (options: {
     mode: "1v1" | "2v2";
+    targetScore: 11 | 15 | 21;
     courtName: string;
     betLabel: string;
     bonusPoints: number;
@@ -49,9 +51,15 @@ export function PlayScreen({
       ? players
       : players.filter((p) => p.skillTier === skillFilter);
 
-  const selectedCount = players.filter((p) => p.selected).length + 1; // +1 includes You
+  const pairedPlayers = players.filter((p) => p.selected);
+  const selectedCount = pairedPlayers.length + 1; // +1 includes You
   const matchMode: "1v1" | "2v2" = selectedCount <= 2 ? "1v1" : "2v2";
   const openSpots = setupFormat === "2v2" ? Math.max(0, 4 - selectedCount) : 0;
+  const partnerFirst = pairedPlayers[0]?.name.split(" ")[0] ?? "Marco";
+  const opp1First =
+    (setupFormat === "1v1" ? pairedPlayers[0] : pairedPlayers[1])?.name.split(" ")[0] ?? "Ken";
+  const opp2First = pairedPlayers[2]?.name.split(" ")[0] ?? "Bea";
+  const cannotStartDoubles = setupFormat === "2v2" && openSpots > 0;
 
   const handleGuestSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +81,7 @@ export function PlayScreen({
           onClick={() =>
             onToggleScope(scope === "BGC Club" ? "Ad-Hoc Court" : "BGC Club")
           }
-          className="pressable min-h-[36px] whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)]"
+          className="pressable min-h-[44px] whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)]"
         >
           {scope} ▾
         </button>
@@ -93,7 +101,7 @@ export function PlayScreen({
             <button
               type="button"
               onClick={() => setLooking((v) => !v)}
-              className="pressable min-h-[32px] whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold"
+              className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-bold"
               style={{
                 backgroundColor: looking
                   ? "var(--accent-crisp-mint)"
@@ -127,7 +135,7 @@ export function PlayScreen({
             <button
               type="button"
               onClick={() => onToggleRsvp(sessions[0].id)}
-              className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold"
+              className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold"
               style={{
                 backgroundColor: sessions[0].isGoing
                   ? "var(--accent-crisp-mint)"
@@ -155,12 +163,12 @@ export function PlayScreen({
                   key={f}
                   type="button"
                   onClick={() => setSkillFilter(f)}
-                  className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-semibold"
+                  className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-semibold"
                   style={{
                     backgroundColor: active
                       ? "var(--surface-abyssal-teal)"
                       : "var(--surface-card)",
-                    color: active ? "#FFFFFF" : "var(--text-muted)",
+                    color: active ? "var(--text-inverse)" : "var(--text-muted)",
                     border: active ? "none" : "1px solid var(--border-subtle)",
                   }}
                 >
@@ -172,7 +180,7 @@ export function PlayScreen({
           <button
             type="button"
             onClick={() => setShowGuestForm((v) => !v)}
-            className="pressable flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1 text-[12px] font-bold text-[var(--brand-primary-teal)]"
+            className="pressable flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-1 text-[12px] font-bold text-[var(--brand-primary-teal)]"
           >
             <Plus className="h-3.5 w-3.5" />
             Guest
@@ -187,15 +195,17 @@ export function PlayScreen({
             <input
               type="text"
               value={guestName}
+              required
+              aria-label="Walk-in guest name"
               onChange={(e) => setGuestName(e.target.value)}
               placeholder="Walk-in player name"
-              className="min-w-0 flex-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)]"
+              className="min-h-[44px] min-w-0 flex-1 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)]"
             />
             <select
               value={guestTier}
               onChange={(e) => setGuestTier(e.target.value as SkillTier)}
               aria-label="Guest skill tier"
-              className="min-h-[34px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2 text-[12px] font-bold text-[var(--text-primary)]"
+              className="min-h-[44px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2 text-[12px] font-bold text-[var(--text-primary)]"
             >
               <option value="2.5">2.5</option>
               <option value="3.0">3.0</option>
@@ -204,7 +214,7 @@ export function PlayScreen({
             </select>
             <button
               type="submit"
-              className="pressable min-h-[34px] whitespace-nowrap rounded-[8px] bg-[var(--brand-primary-teal)] px-3 text-[12px] font-bold text-white"
+              className="pressable min-h-[44px] whitespace-nowrap rounded-[8px] bg-[var(--brand-primary-teal)] px-3.5 text-[12px] font-bold text-[var(--text-inverse)]"
             >
               Add
             </button>
@@ -238,7 +248,7 @@ export function PlayScreen({
               <button
                 type="button"
                 onClick={() => onTogglePair(p.id)}
-                className="pressable min-h-[36px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
+                className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
                 style={{
                   backgroundColor: p.selected
                     ? "var(--accent-crisp-mint)"
@@ -263,7 +273,7 @@ export function PlayScreen({
             <button
               type="button"
               onClick={() => setBetEnabled((v) => !v)}
-              className="pressable min-h-[30px] whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-bold"
+              className="pressable min-h-[44px] whitespace-nowrap rounded-full px-3.5 py-1 text-[11px] font-bold"
               style={{
                 backgroundColor: betEnabled
                   ? "var(--status-soft-apricot)"
@@ -283,7 +293,7 @@ export function PlayScreen({
               onChange={(e) => setBetLabel(e.target.value)}
               placeholder="e.g., Losers buy Pocari"
               aria-label="Friendly bet stake description"
-              className="min-h-[38px] w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 text-[13px] font-medium text-[var(--text-primary)]"
+              className="min-h-[44px] w-full rounded-[8px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 text-[13px] font-medium text-[var(--text-primary)]"
             />
           )}
         </div>
@@ -310,7 +320,7 @@ export function PlayScreen({
               setSetupFormat(matchMode);
               setConfirmingSetup(true);
             }}
-            className="pressable min-h-[40px] whitespace-nowrap rounded-full bg-[var(--accent-optic-volt)] px-4 py-2 text-[13px] font-bold text-[var(--text-on-accent)]"
+            className="pressable min-h-[44px] whitespace-nowrap rounded-full bg-[var(--accent-optic-volt)] px-4 py-2 text-[13px] font-bold text-[var(--text-on-accent)]"
           >
             Match Setup →
           </button>
@@ -318,13 +328,13 @@ export function PlayScreen({
       </div>
 
       {/* B1 / B5 Full-Screen Match Setup */}
-      {confirmingSetup && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Match setup"
-          className="fixed inset-0 z-40 mx-auto flex min-h-[100svh] w-full max-w-[430px] flex-col bg-[var(--surface-canvas)]"
-        >
+      <ModalDialog
+        open={confirmingSetup}
+        onClose={() => setConfirmingSetup(false)}
+        ariaLabel="Match setup"
+        variant="fullscreen"
+      >
+        <div className="mx-auto flex min-h-[100svh] w-full max-w-[430px] flex-col bg-[var(--surface-canvas)]">
           <header className="border-b border-[var(--border-subtle)] bg-[var(--surface-card)] px-5 pt-14 pb-4">
             <div className="text-[11px] font-bold tracking-wider text-[var(--text-muted)]">
               PLAY / {courtName.toUpperCase()}
@@ -342,9 +352,9 @@ export function PlayScreen({
                     ? `Waiting for ${openSpots} player${openSpots > 1 ? "s" : ""}`
                     : "Confirm the match"}
                 </h2>
-                <p className="mt-1 text-[13px] font-medium text-[var(--text-muted)]">
+                <p className="tabular-nums mt-1 text-[13px] font-medium text-[var(--text-muted)]">
                   {openSpots > 0
-                    ? `${selectedCount} of 4 spots filled. Pair the remaining two players or switch to singles.`
+                    ? `${selectedCount} of 4 spots filled. Pair the remaining players or switch to singles.`
                     : "Check the teams, rules, and friendly stake before anyone starts scoring."}
                 </p>
               </div>
@@ -372,7 +382,7 @@ export function PlayScreen({
                             : "var(--surface-card)",
                         color:
                           setupFormat === fmt
-                            ? "#FFFFFF"
+                            ? "var(--text-inverse)"
                             : "var(--text-primary)",
                         border:
                           setupFormat === fmt
@@ -391,16 +401,20 @@ export function PlayScreen({
                   <div className="text-[11px] font-medium text-[var(--text-muted)]">
                     Team A
                   </div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--text-primary)]">
-                    You &amp; {players.find((p) => p.selected)?.name.split(" ")[0] ?? "Marco"}
+                  <div className="mt-0.5 truncate text-[14px] font-bold text-[var(--text-primary)]">
+                    {setupFormat === "1v1" ? "You" : `You & ${partnerFirst}`}
                   </div>
                 </div>
                 <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
                   <div className="text-[11px] font-medium text-[var(--text-muted)]">
                     Team B
                   </div>
-                  <div className="mt-0.5 text-[14px] font-bold text-[var(--text-primary)]">
-                    {openSpots > 0 ? `${openSpots} spots open` : "Ken & Bea"}
+                  <div className="mt-0.5 truncate text-[14px] font-bold text-[var(--text-primary)]">
+                    {cannotStartDoubles
+                      ? `${openSpots} spot${openSpots > 1 ? "s" : ""} open`
+                      : setupFormat === "1v1"
+                        ? opp1First
+                        : `${opp1First} & ${opp2First}`}
                   </div>
                 </div>
               </div>
@@ -410,7 +424,7 @@ export function PlayScreen({
                   <span className="text-[var(--text-muted)]">Scoring</span>
                   <span className="font-bold text-[var(--text-primary)]">Side-out</span>
                 </div>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[var(--text-muted)]">Target</span>
                   <div className="flex gap-1">
                     {([11, 15, 21] as const).map((pts) => (
@@ -418,7 +432,7 @@ export function PlayScreen({
                         key={pts}
                         type="button"
                         onClick={() => setTargetScore(pts)}
-                        className="tabular-nums rounded-[6px] px-2 py-0.5 text-[12px] font-bold"
+                        className="tabular-nums min-h-[44px] rounded-[8px] px-2.5 py-1 text-[12px] font-bold"
                         style={{
                           backgroundColor:
                             targetScore === pts
@@ -426,7 +440,7 @@ export function PlayScreen({
                               : "transparent",
                           color:
                             targetScore === pts
-                              ? "#FFFFFF"
+                              ? "var(--text-inverse)"
                               : "var(--text-primary)",
                         }}
                       >
@@ -460,10 +474,12 @@ export function PlayScreen({
             <div className="flex flex-col gap-2.5 pt-4">
               <button
                 type="button"
+                disabled={cannotStartDoubles}
                 onClick={() => {
                   setConfirmingSetup(false);
                   onStartMatch({
                     mode: setupFormat,
+                    targetScore,
                     courtName,
                     betLabel: betEnabled
                       ? betLabel.trim() || "Friendly Stake"
@@ -471,9 +487,11 @@ export function PlayScreen({
                     bonusPoints: betEnabled ? 25 : 0,
                   });
                 }}
-                className="pressable min-h-[50px] w-full rounded-[14px] bg-[var(--accent-optic-volt)] text-[15px] font-bold text-[var(--text-on-accent)]"
+                className="pressable min-h-[50px] w-full rounded-[14px] bg-[var(--accent-optic-volt)] text-[15px] font-bold text-[var(--text-on-accent)] disabled:opacity-50"
               >
-                Start live scoring
+                {cannotStartDoubles
+                  ? `Pair ${openSpots} more player${openSpots > 1 ? "s" : ""} or switch to Singles`
+                  : "Start live scoring"}
               </button>
               <button
                 type="button"
@@ -485,7 +503,7 @@ export function PlayScreen({
             </div>
           </div>
         </div>
-      )}
+      </ModalDialog>
     </div>
   );
 }
