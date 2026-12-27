@@ -20,6 +20,18 @@ import {
   readStorage,
   writeStorage,
 } from "@/lib/storage";
+import {
+  createMatchInDb,
+  fetchActiveCheckInsFromDb,
+  fetchBetLedgersFromDb,
+  fetchProfileFromDb,
+  fetchRecentMatchesFromDb,
+  getAuthUserId,
+  syncMatchToDb,
+  updateBetLedgerInDb,
+  upsertCheckInToDb,
+  upsertProfileToDb,
+} from "@/lib/supabase/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   AppStage,
@@ -51,6 +63,7 @@ export default function HomePage() {
   );
   const [ious, setIous] = useState<BetIOU[]>(INITIAL_IOUS);
   const [storyModal, setStoryModal] = useState<StoryTemplate | null>(null);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
 
   useEffect(() => {
     const savedTheme = readStorage<boolean>("theme", false);
@@ -74,6 +87,83 @@ export default function HomePage() {
 
     const savedIous = readStorage<BetIOU[] | null>("ious", null);
     if (savedIous) setIous(savedIous);
+
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+
+    const hydrateFromSupabase = async (uid: string) => {
+      setAuthUserId(uid);
+      const [dbProfile, dbCheckIns, dbMatches, dbIous] = await Promise.all([
+        fetchProfileFromDb(uid),
+        fetchActiveCheckInsFromDb(),
+        fetchRecentMatchesFromDb(),
+        fetchBetLedgersFromDb(),
+      ]);
+      if (dbProfile) {
+        setProfile(dbProfile);
+        writeStorage("profile", dbProfile);
+        setStage("app");
+      } else {
+        setStage("onboarding");
+      }
+      if (dbCheckIns.length > 0) setCourtPlayers(dbCheckIns);
+      if (dbMatches.length > 0) setMatches(dbMatches);
+      if (dbIous.length > 0) setIous(dbIous);
+    };
+
+    getAuthUserId().then((uid) => {
+      if (uid) void hydrateFromSupabase(uid);
+    });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (session?.user?.id) {
+          void hydrateFromSupabase(session.user.id);
+        } else {
+          setAuthUserId(null);
+        }
+      }
+    );
+
+    const channel = supabase
+      .channel("taradink-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "check_ins" },
+        () => {
+          void fetchActiveCheckInsFromDb().then((rows) => {
+            if (rows.length > 0) setCourtPlayers(rows);
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "matches" },
+        (payload) => {
+          const updated = payload.new as {
+            id?: string;
+            team_a_score?: number;
+            team_b_score?: number;
+            live_state_json?: Partial<LiveMatchState>;
+          };
+          setLiveMatch((curr) => {
+            if (curr.id !== updated.id || !curr.viewerOnly) return curr;
+            return {
+              ...curr,
+              scoreA: updated.team_a_score ?? curr.scoreA,
+              scoreB: updated.team_b_score ?? curr.scoreB,
+              servingTeam: updated.live_state_json?.servingTeam ?? curr.servingTeam,
+              serverNumber: updated.live_state_json?.serverNumber ?? curr.serverNumber,
+            };
+          });
+        }
+      )
+      .subscribe();
+
+    return () => {
+      authSub.subscription.unsubscribe();
+      void supabase.removeChannel(channel);
+    };
   }, []);
 
   const toggleDarkMode = () => {
@@ -145,11 +235,23 @@ export default function HomePage() {
     setLiveMatch(nextMatch);
     writeStorage("liveMatch", nextMatch);
     setActiveTab("score");
+
+    if (authUserId) {
+      void upsertCheckInToDb(authUserId, nextMatch.courtName, profile.skillTier);
+      void createMatchInDb(authUserId, nextMatch).then((dbId) => {
+        if (dbId) {
+          const synced = { ...nextMatch, id: dbId };
+          setLiveMatch(synced);
+          writeStorage("liveMatch", synced);
+        }
+      });
+    }
   };
 
   const handleUpdateMatch = (next: LiveMatchState) => {
     setLiveMatch(next);
     writeStorage("liveMatch", next);
+    if (authUserId) void syncMatchToDb(next);
   };
 
   const handleSaveDraft = (draft: LiveMatchState) => {
@@ -219,6 +321,7 @@ export default function HomePage() {
 
     setDraftMatch(null);
     writeStorage("draftMatch", null);
+    if (authUserId) void syncMatchToDb(finalMatch);
   };
 
   const handleSettleIou = (iouId: string) => {
@@ -227,6 +330,7 @@ export default function HomePage() {
     );
     setIous(next);
     writeStorage("ious", next);
+    if (authUserId) void updateBetLedgerInDb(iouId, "settled");
   };
 
   const handleDisputeIou = (iouId: string, note: string) => {
@@ -237,6 +341,7 @@ export default function HomePage() {
     );
     setIous(next);
     writeStorage("ious", next);
+    if (authUserId) void updateBetLedgerInDb(iouId, "disputed", note);
   };
 
   const handleGoogleSignIn = async () => {
@@ -276,8 +381,14 @@ export default function HomePage() {
   if (stage === "join-code") {
     return (
       <JoinCodeScreen
-        onViewLiveScore={() => {
-          setLiveMatch({ ...INITIAL_LIVE_MATCH, viewerOnly: true, scorerName: "Alex D." });
+        onViewLiveScore={(_code, remoteMatch) => {
+          setLiveMatch(
+            remoteMatch ?? {
+              ...INITIAL_LIVE_MATCH,
+              viewerOnly: true,
+              scorerName: "Alex D.",
+            }
+          );
           setStage("app");
           setActiveTab("score");
         }}
@@ -324,6 +435,16 @@ export default function HomePage() {
           writeStorage("profile", next);
           setStage("app");
           setActiveTab("play");
+          if (authUserId) {
+            void upsertProfileToDb(authUserId, displayName, skillTier).then(
+              (dbProf) => {
+                if (dbProf) {
+                  setProfile(dbProf);
+                  writeStorage("profile", dbProf);
+                }
+              }
+            );
+          }
         }}
       />
     );

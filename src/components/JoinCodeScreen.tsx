@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { lookupJoinCodeInDb } from "@/lib/supabase/api";
+import type { LiveMatchState } from "@/lib/types";
 
 interface JoinCodeScreenProps {
-  onViewLiveScore: (code: string) => void;
+  onViewLiveScore: (code: string, remoteMatch?: LiveMatchState) => void;
   onJoinClub: (code: string) => void;
   onQuickGuest: () => void;
   onBack: () => void;
@@ -18,16 +20,25 @@ export function JoinCodeScreen({
   onBack,
 }: JoinCodeScreenProps) {
   const [code, setCode] = useState("4829");
-  const [status, setStatus] = useState<"idle" | "error" | "accepted">("idle");
+  const [status, setStatus] = useState<"idle" | "checking" | "error" | "accepted">("idle");
+  const [foundMatch, setFoundMatch] = useState<LiveMatchState | undefined>(undefined);
 
-  const handleFind = (e: React.FormEvent) => {
+  const handleFind = async (e: React.FormEvent) => {
     e.preventDefault();
     const normalized = code.trim().toUpperCase();
-    if (VALID_CODES.has(normalized)) {
+    setStatus("checking");
+    const dbResult = await lookupJoinCodeInDb(normalized);
+    if (dbResult?.kind === "match") {
+      setFoundMatch(dbResult.match);
       setStatus("accepted");
-    } else {
-      setStatus("error");
+      return;
     }
+    if (dbResult?.kind === "club" || VALID_CODES.has(normalized)) {
+      setFoundMatch(undefined);
+      setStatus("accepted");
+      return;
+    }
+    setStatus("error");
   };
 
   if (status === "accepted") {
@@ -76,7 +87,7 @@ export function JoinCodeScreen({
               onClick={() =>
                 code.trim().toUpperCase().startsWith("BGC")
                   ? onJoinClub(code.trim().toUpperCase())
-                  : onViewLiveScore(code.trim().toUpperCase())
+                  : onViewLiveScore(code.trim().toUpperCase(), foundMatch)
               }
               className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
             >
@@ -165,9 +176,14 @@ export function JoinCodeScreen({
         <div className="flex flex-col gap-2.5">
           <button
             type="submit"
-            className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)]"
+            disabled={status === "checking"}
+            className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-bold text-[var(--text-on-accent)] disabled:opacity-60"
           >
-            {status === "error" ? "Try another code" : "Find invite or match"}
+            {status === "checking"
+              ? "Checking code..."
+              : status === "error"
+                ? "Try another code"
+                : "Find invite or match"}
           </button>
           <button
             type="button"
