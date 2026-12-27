@@ -6,12 +6,14 @@ interface EntryScreenProps {
   onGoogleSignIn: () => void;
   onMagicLink: (email: string) => void;
   onGuestQuickScore: () => void;
+  onJoinWithCode: () => void;
 }
 
 export function EntryScreen({
   onGoogleSignIn,
   onMagicLink,
   onGuestQuickScore,
+  onJoinWithCode,
 }: EntryScreenProps) {
   const [email, setEmail] = useState("");
   const [linkSent, setLinkSent] = useState(false);
@@ -118,9 +120,13 @@ export function EntryScreen({
           Quick Score as Guest
         </button>
 
-        <p className="text-center text-[11px] font-medium text-[var(--text-muted)]">
-          Have a club invite or match code? You can enter it next.
-        </p>
+        <button
+          type="button"
+          onClick={onJoinWithCode}
+          className="pressable min-h-[40px] w-full whitespace-nowrap text-center text-[12px] font-bold text-[var(--brand-primary-teal)]"
+        >
+          Enter a match or invite code →
+        </button>
       </section>
     </main>
   );

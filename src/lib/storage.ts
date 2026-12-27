@@ -99,7 +99,7 @@ export const INITIAL_IOUS: BetIOU[] = [
     direction: "owed_to_you",
     stakeLabel: "Pocari / ₱100",
     dateLabel: "Dec 25",
-    settled: false,
+    status: "pending",
   },
   {
     id: "iou-2",
@@ -107,7 +107,15 @@ export const INITIAL_IOUS: BetIOU[] = [
     direction: "you_owe",
     stakeLabel: "Iced Coffee",
     dateLabel: "Dec 22",
-    settled: false,
+    status: "pending",
+  },
+  {
+    id: "iou-3",
+    counterparty: "Jules M.",
+    direction: "owed_to_you",
+    stakeLabel: "Court drinks",
+    dateLabel: "Dec 20",
+    status: "settled",
   },
 ];
 

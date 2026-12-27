@@ -6,7 +6,8 @@ import type { BetIOU, PlayerProfile } from "@/lib/types";
 interface StatsScreenProps {
   profile: PlayerProfile;
   ious: BetIOU[];
-  onToggleSettle: (iouId: string) => void;
+  onSettleIou: (iouId: string) => void;
+  onDisputeIou: (iouId: string, note: string) => void;
 }
 
 type StatsSegment = "stakes" | "rating" | "ledger";
@@ -14,9 +15,13 @@ type StatsSegment = "stakes" | "rating" | "ledger";
 export function StatsScreen({
   profile,
   ious,
-  onToggleSettle,
+  onSettleIou,
+  onDisputeIou,
 }: StatsScreenProps) {
   const [segment, setSegment] = useState<StatsSegment>("stakes");
+  const [activeIou, setActiveIou] = useState<BetIOU | null>(null);
+  const [sheetMode, setSheetMode] = useState<"settle" | "dispute">("settle");
+  const [disputeNote, setDisputeNote] = useState("I haven't settled this yet.");
 
   const leaderboard = [
     { rank: "#1", name: "Marco R.", record: "14W–4L · 78%", pts: 420, rating: "3.78", isMe: false },
@@ -31,7 +36,7 @@ export function StatsScreen({
     { rank: "#3", name: "Bea T.", record: "11W–6L · 65%", pts: 340, rating: "3.55", isMe: false },
   ];
 
-  const unsettledCount = ious.filter((i) => !i.settled).length;
+  const pendingCount = ious.filter((i) => i.status === "pending").length;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -150,10 +155,15 @@ export function StatsScreen({
           </>
         )}
 
-        {/* Bet Game IOUs */}
-        <h2 className="text-[14px] font-bold text-[var(--text-muted)]">
-          Bet Game IOUs ({unsettledCount} Unsettled)
-        </h2>
+        {/* D1 Bet Ledger */}
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[14px] font-bold text-[var(--text-muted)]">
+            Friendly Stakes ({pendingCount} Pending)
+          </h2>
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">
+            Payments happen outside TaraDink
+          </span>
+        </div>
 
         <div className="flex flex-col gap-2.5">
           {ious.map((iou) => {
@@ -161,7 +171,8 @@ export function StatsScreen({
               iou.direction === "owed_to_you"
                 ? `${iou.counterparty} owes You`
                 : `You owe ${iou.counterparty}`;
-            const isSettleCta = iou.direction === "owed_to_you" && !iou.settled;
+            const isSettleCta =
+              iou.direction === "owed_to_you" && iou.status === "pending";
 
             return (
               <div
@@ -174,37 +185,156 @@ export function StatsScreen({
                   </div>
                   <div className="tabular-nums text-[12px] font-medium text-[var(--text-muted)]">
                     {iou.stakeLabel} · {iou.dateLabel}
+                    {iou.status === "disputed" && iou.disputeNote
+                      ? ` · "${iou.disputeNote}"`
+                      : ""}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => onToggleSettle(iou.id)}
+                  onClick={() => {
+                    setActiveIou(iou);
+                    setSheetMode(iou.status === "settled" ? "dispute" : "settle");
+                  }}
                   className="pressable min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12px] font-bold"
                   style={{
-                    backgroundColor: iou.settled
-                      ? "var(--accent-crisp-mint)"
-                      : isSettleCta
-                        ? "var(--status-burnt-coral)"
-                        : "var(--status-soft-apricot)",
-                    color: iou.settled
-                      ? "var(--text-on-accent)"
-                      : isSettleCta
-                        ? "#FFFFFF"
-                        : "var(--status-deep-rust)",
+                    backgroundColor:
+                      iou.status === "settled"
+                        ? "var(--accent-crisp-mint)"
+                        : iou.status === "disputed"
+                          ? "var(--status-burnt-coral)"
+                          : isSettleCta
+                            ? "var(--status-burnt-coral)"
+                            : "var(--status-soft-apricot)",
+                    color:
+                      iou.status === "settled"
+                        ? "var(--text-on-accent)"
+                        : iou.status === "disputed" || isSettleCta
+                          ? "#FFFFFF"
+                          : "var(--status-deep-rust)",
                   }}
                 >
-                  {iou.settled
+                  {iou.status === "settled"
                     ? "Settled ✓"
-                    : isSettleCta
-                      ? "Settle"
-                      : "Mark Paid"}
+                    : iou.status === "disputed"
+                      ? "Disputed"
+                      : isSettleCta
+                        ? "Settle"
+                        : "Mark Paid"}
                 </button>
               </div>
             );
           })}
         </div>
       </div>
+
+      {/* D2 Record Settlement / D3 Dispute Settlement Modal */}
+      {activeIou && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bet ledger action"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4"
+        >
+          <div className="flex w-full max-w-[390px] flex-col gap-3.5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+            <div>
+              <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+                STATS / BET LEDGER
+              </div>
+              <h3 className="mt-1 text-[19px] font-extrabold text-[var(--text-primary)]">
+                {sheetMode === "settle"
+                  ? "Mark this as settled?"
+                  : "Flag a mismatch"}
+              </h3>
+              <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
+                {sheetMode === "settle"
+                  ? "Only record this if you've already settled it with the other player. TaraDink does not send money."
+                  : "Tell the other player what doesn't match your records. The ledger will label this entry disputed."}
+              </p>
+            </div>
+
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3 text-[13px]">
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--text-muted)]">Player</span>
+                <span className="font-bold text-[var(--text-primary)]">
+                  {activeIou.counterparty}
+                </span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--text-muted)]">Item</span>
+                <span className="font-bold text-[var(--text-primary)]">
+                  {activeIou.stakeLabel}
+                </span>
+              </div>
+              <div className="flex justify-between py-0.5">
+                <span className="text-[var(--text-muted)]">Date</span>
+                <span className="font-bold text-[var(--text-primary)]">
+                  {activeIou.dateLabel}
+                </span>
+              </div>
+            </div>
+
+            {sheetMode === "dispute" && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[12px] font-bold text-[var(--text-primary)]">
+                  What happened?
+                </label>
+                <input
+                  type="text"
+                  value={disputeNote}
+                  onChange={(e) => setDisputeNote(e.target.value)}
+                  className="min-h-[42px] w-full rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 text-[13px] font-medium text-[var(--text-primary)]"
+                />
+              </div>
+            )}
+
+            <div className="flex gap-2">
+              {sheetMode === "settle" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSheetMode("dispute")}
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[13px] font-bold text-[var(--text-primary)]"
+                  >
+                    Flag Dispute
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSettleIou(activeIou.id);
+                      setActiveIou(null);
+                    }}
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--brand-primary-teal)] text-[13px] font-bold text-white"
+                  >
+                    Confirm Settled
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setActiveIou(null)}
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[13px] font-bold text-[var(--text-primary)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDisputeIou(activeIou.id, disputeNote.trim());
+                      setActiveIou(null);
+                    }}
+                    className="pressable min-h-[44px] flex-1 rounded-[12px] bg-[var(--status-burnt-coral)] text-[13px] font-bold text-white"
+                  >
+                    Send dispute
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

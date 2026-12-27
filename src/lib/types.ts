@@ -2,7 +2,7 @@ export type SkillTier = "2.5" | "3.0" | "3.5" | "4.0+";
 
 export type AppTab = "play" | "score" | "stats" | "profile";
 
-export type AppStage = "entry" | "onboarding" | "app";
+export type AppStage = "entry" | "join-code" | "guest-setup" | "onboarding" | "app";
 
 export type PlayScope = "BGC Club" | "Ad-Hoc Court";
 
@@ -47,6 +47,9 @@ export interface LiveMatchState {
   serverNumber: 1 | 2;
   scorerName: string;
   scorerLockedToYou: boolean;
+  viewerOnly?: boolean;
+  isGuestMatch?: boolean;
+  offlineQueued?: boolean;
   bet: BetStake | null;
   status: "live" | "draft" | "completed";
   updatedAt: string;
@@ -64,7 +67,11 @@ export interface CompletedMatch {
   wonByUser: boolean;
   betLabel?: string;
   stakesDelta: number;
+  offlineQueued?: boolean;
+  isGuestMatch?: boolean;
 }
+
+export type IouStatus = "pending" | "settled" | "disputed";
 
 export interface BetIOU {
   id: string;
@@ -72,5 +79,6 @@ export interface BetIOU {
   direction: "owed_to_you" | "you_owe";
   stakeLabel: string;
   dateLabel: string;
-  settled: boolean;
+  status: IouStatus;
+  disputeNote?: string;
 }

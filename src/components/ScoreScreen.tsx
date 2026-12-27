@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { LiveMatchState } from "@/lib/types";
 
 interface ScoreScreenProps {
@@ -11,7 +11,10 @@ interface ScoreScreenProps {
   onResumeDraft: () => void;
   onDiscardDraft: () => void;
   onCompleteMatch: (finalMatch: LiveMatchState) => void;
+  onKeepGuestAccount?: () => void;
 }
+
+type ScoreView = "live" | "quick" | "review" | "correct" | "offline-saved" | "confirmed" | "guest-keep";
 
 export function ScoreScreen({
   match,
@@ -21,11 +24,27 @@ export function ScoreScreen({
   onResumeDraft,
   onDiscardDraft,
   onCompleteMatch,
+  onKeepGuestAccount,
 }: ScoreScreenProps) {
   const [history, setHistory] = useState<LiveMatchState[]>([]);
-  const [quickMode, setQuickMode] = useState(false);
+  const [view, setView] = useState<ScoreView>("live");
   const [quickA, setQuickA] = useState(String(match.scoreA));
   const [quickB, setQuickB] = useState(String(match.scoreB));
+  const [isOffline, setIsOffline] = useState(false);
+  const [handoffRequested, setHandoffRequested] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setIsOffline(!window.navigator.onLine);
+    const goOff = () => setIsOffline(true);
+    const goOn = () => setIsOffline(false);
+    window.addEventListener("offline", goOff);
+    window.addEventListener("online", goOn);
+    return () => {
+      window.removeEventListener("offline", goOff);
+      window.removeEventListener("online", goOn);
+    };
+  }, []);
 
   const formatTwo = (n: number) => String(n).padStart(2, "0");
 
@@ -35,36 +54,28 @@ export function ScoreScreen({
   };
 
   const handlePoint = (team: "A" | "B") => {
+    if (match.viewerOnly) return;
     if (team === "A") {
       if (match.servingTeam === "A") {
         pushUpdate({ ...match, scoreA: match.scoreA + 1 });
+      } else if (match.mode === "2v2" && match.serverNumber === 1) {
+        pushUpdate({ ...match, serverNumber: 2 });
       } else {
-        // Receiving team won rally -> Side out or Server 2
-        if (match.mode === "2v2" && match.serverNumber === 1) {
-          pushUpdate({ ...match, serverNumber: 2 });
-        } else {
-          pushUpdate({ ...match, servingTeam: "A", serverNumber: 1 });
-        }
+        pushUpdate({ ...match, servingTeam: "A", serverNumber: 1 });
       }
     } else {
       if (match.servingTeam === "B") {
         pushUpdate({ ...match, scoreB: match.scoreB + 1 });
+      } else if (match.mode === "2v2" && match.serverNumber === 1) {
+        pushUpdate({ ...match, serverNumber: 2 });
       } else {
-        if (match.mode === "2v2" && match.serverNumber === 1) {
-          pushUpdate({ ...match, serverNumber: 2 });
-        } else {
-          pushUpdate({ ...match, servingTeam: "B", serverNumber: 1 });
-        }
+        pushUpdate({ ...match, servingTeam: "B", serverNumber: 1 });
       }
     }
   };
 
-  const handleDirectScore = (team: "A" | "B") => {
-    // Allow quick direct increment for rally scoring or simplified court-side tap
-    handlePoint(team);
-  };
-
   const handleSideOut = () => {
+    if (match.viewerOnly) return;
     if (match.mode === "2v2" && match.serverNumber === 1) {
       pushUpdate({ ...match, serverNumber: 2 });
     } else {
@@ -77,6 +88,7 @@ export function ScoreScreen({
   };
 
   const handleUndo = () => {
+    if (match.viewerOnly) return;
     const prev = history[history.length - 1];
     if (!prev) return;
     setHistory((h) => h.slice(0, -1));
@@ -91,17 +103,33 @@ export function ScoreScreen({
     });
   };
 
-  const handleQuickSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const a = Math.max(0, Number.parseInt(quickA, 10) || 0);
-    const b = Math.max(0, Number.parseInt(quickB, 10) || 0);
-    onCompleteMatch({
+  const openReview = (a: number, b: number) => {
+    onUpdateMatch({
       ...match,
       scoreA: a,
       scoreB: b,
-      status: "completed",
       updatedAt: new Date().toISOString(),
     });
+    setQuickA(String(a));
+    setQuickB(String(b));
+    setView("review");
+  };
+
+  const handleConfirmFinal = () => {
+    const finalState: LiveMatchState = {
+      ...match,
+      offlineQueued: isOffline,
+      status: "completed",
+      updatedAt: new Date().toISOString(),
+    };
+    onCompleteMatch(finalState);
+    if (match.isGuestMatch) {
+      setView("guest-keep");
+    } else if (isOffline) {
+      setView("offline-saved");
+    } else {
+      setView("confirmed");
+    }
   };
 
   const calloutScore =
@@ -113,6 +141,140 @@ export function ScoreScreen({
     (match.scoreA >= match.targetScore || match.scoreB >= match.targetScore) &&
     Math.abs(match.scoreA - match.scoreB) >= 2;
 
+  const winnerName =
+    match.scoreA >= match.scoreB ? match.teamAName : match.teamBName;
+
+  // A4: Keep a guest match
+  if (view === "guest-keep") {
+    return (
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div className="flex flex-col gap-4 pt-6">
+          <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+            TARADINK / GUEST
+          </div>
+          <h1 className="text-[24px] font-extrabold text-[var(--text-primary)]">
+            Keep this result
+          </h1>
+          <p className="text-[13px] font-medium text-[var(--text-muted)]">
+            Sign in to save a personal copy, or keep it on this device and
+            decide later.
+          </p>
+          <div className="flex items-center justify-around rounded-[16px] bg-[var(--surface-abyssal-teal)] p-5 text-center">
+            <div>
+              <div className="tabular-nums text-[44px] font-extrabold text-[var(--accent-optic-volt)]">
+                {formatTwo(match.scoreA)}
+              </div>
+              <div className="text-[13px] font-bold text-white">
+                {match.teamAName}
+              </div>
+            </div>
+            <span className="text-[28px] font-bold text-white/40">:</span>
+            <div>
+              <div className="tabular-nums text-[44px] font-extrabold text-white">
+                {formatTwo(match.scoreB)}
+              </div>
+              <div className="text-[13px] font-bold text-white">
+                {match.teamBName}
+              </div>
+            </div>
+          </div>
+          <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 text-[12px] font-medium text-[var(--text-muted)]">
+            <strong className="text-[var(--text-primary)]">
+              Club standings are unchanged.
+            </strong>{" "}
+            Saving a guest match to your account adds it to personal history
+            only.
+          </div>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {onKeepGuestAccount && (
+            <button
+              type="button"
+              onClick={onKeepGuestAccount}
+              className="pressable min-h-[48px] w-full rounded-[12px] bg-[var(--brand-primary-teal)] text-[14px] font-bold text-white"
+            >
+              Sign in to save personal copy
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setView("live")}
+            className="pressable min-h-[46px] w-full rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] text-[14px] font-bold text-[var(--text-primary)]"
+          >
+            Keep on this device
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // C4 Result saved offline / C5 Result confirmed
+  if (view === "offline-saved" || view === "confirmed") {
+    const offline = view === "offline-saved";
+    return (
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div className="flex flex-col gap-4 pt-6">
+          <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+            {offline ? "SCORE / SYNC PENDING" : "SCORE / SYNCED"}
+          </div>
+          <h1 className="text-[24px] font-extrabold text-[var(--text-primary)]">
+            {offline ? "Saved on this device" : "Result posted"}
+          </h1>
+          <p className="text-[13px] font-medium text-[var(--text-muted)]">
+            {offline
+              ? "You can leave this screen. Your confirmed result is queued until you're back online."
+              : "The match is in your history and the club standings are updated."}
+          </p>
+
+          <div className="flex items-center justify-around rounded-[16px] bg-[var(--surface-abyssal-teal)] p-5 text-center">
+            <div>
+              <div className="tabular-nums text-[48px] font-extrabold text-[var(--accent-optic-volt)]">
+                {formatTwo(match.scoreA)}
+              </div>
+              <div className="text-[13px] font-bold text-white">
+                {match.teamAName}
+              </div>
+            </div>
+            <span className="text-[28px] font-bold text-white/40">:</span>
+            <div>
+              <div className="tabular-nums text-[48px] font-extrabold text-white">
+                {formatTwo(match.scoreB)}
+              </div>
+              <div className="text-[13px] font-bold text-white">
+                {match.teamBName}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-4 text-[13px]">
+            <div className="flex justify-between py-1">
+              <span className="text-[var(--text-muted)]">Winner</span>
+              <span className="font-bold text-[var(--text-primary)]">
+                {winnerName}
+              </span>
+            </div>
+            {match.bet && (
+              <div className="flex justify-between py-1">
+                <span className="text-[var(--text-muted)]">Stakes points</span>
+                <span className="tabular-nums font-bold text-[var(--brand-primary-teal)]">
+                  +{match.bet.bonusPoints}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setView("live")}
+          className="pressable min-h-[48px] w-full rounded-[12px] bg-[var(--brand-primary-teal)] text-[14px] font-bold text-white"
+        >
+          Back to Scoreboard
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       {/* Header */}
@@ -121,19 +283,34 @@ export function ScoreScreen({
           {match.courtName} · {match.mode}
         </span>
         <span className="whitespace-nowrap rounded-full border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-3 py-1 text-[12px] font-semibold text-[var(--brand-primary-teal)]">
-          Scorer: {match.scorerName}
+          {match.viewerOnly ? "View Only" : `Scorer: ${match.scorerName}`}
         </span>
       </header>
 
       <div className="flex flex-1 flex-col gap-3.5 p-4">
-        {/* Draft Recovery Banner */}
+        {/* B2/B6 Offline Banner */}
+        {isOffline && (
+          <div className="rounded-[12px] bg-[var(--status-soft-apricot)] px-3.5 py-2.5 text-[12px] font-bold text-[var(--status-deep-rust)]">
+            Offline · saved on this device. Points will sync when your
+            connection returns.
+          </div>
+        )}
+
+        {/* B3 Resume a saved match */}
         {draftMatch && (
           <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
-            <div className="text-[13px] font-bold text-[var(--text-primary)]">
-              Unfinished match draft ({draftMatch.scoreA}–{draftMatch.scoreB} at{" "}
-              {draftMatch.courtName})
+            <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+              SCORE / RECOVERY
             </div>
-            <div className="flex gap-2">
+            <div className="text-[14px] font-extrabold text-[var(--text-primary)]">
+              Pick up where you left off
+            </div>
+            <div className="tabular-nums text-[12px] font-medium text-[var(--text-muted)]">
+              {draftMatch.courtName} · {draftMatch.scoreA}–{draftMatch.scoreB} ·{" "}
+              {draftMatch.mode === "1v1" ? "Singles" : "Doubles"} ·{" "}
+              {draftMatch.targetScore}, win by 2
+            </div>
+            <div className="flex gap-2 pt-1">
               <button
                 type="button"
                 onClick={onResumeDraft}
@@ -149,6 +326,28 @@ export function ScoreScreen({
                 Discard
               </button>
             </div>
+          </div>
+        )}
+
+        {/* B4 Scorekeeper access (Viewer mode) */}
+        {match.viewerOnly && (
+          <div className="flex flex-col gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5">
+            <div className="text-[13px] font-bold text-[var(--text-primary)]">
+              Another device is scoring
+            </div>
+            <p className="text-[12px] font-medium text-[var(--text-muted)]">
+              {match.scorerName} is the assigned scorekeeper. The current
+              scorekeeper must approve a handoff before you can edit.
+            </p>
+            <button
+              type="button"
+              onClick={() => setHandoffRequested(true)}
+              className="pressable min-h-[38px] self-start rounded-[10px] bg-[var(--surface-abyssal-teal)] px-3.5 text-[12px] font-bold text-white"
+            >
+              {handoffRequested
+                ? "Handoff requested ✓"
+                : "Request scorekeeper handoff"}
+            </button>
           </div>
         )}
 
@@ -176,13 +375,17 @@ export function ScoreScreen({
           </div>
         )}
 
-        {!quickMode ? (
+        {view === "live" && (
           <>
             {/* High-Contrast Scoreboard */}
             <section className="flex flex-col gap-4 rounded-[16px] bg-[var(--surface-abyssal-teal)] p-5">
-              <div className="inline-flex self-start rounded-full px-3 py-1.5" style={{ backgroundColor: "rgba(255,255,255,0.12)" }}>
+              <div
+                className="inline-flex self-start rounded-full px-3 py-1.5"
+                style={{ backgroundColor: "rgba(255,255,255,0.12)" }}
+              >
                 <span className="tabular-nums text-[12px] font-bold text-[var(--accent-crisp-mint)]">
-                  SERVING: TEAM {match.servingTeam} · SERVER #{match.serverNumber} ({calloutScore})
+                  TEAM {match.servingTeam} SERVES · SERVER #{match.serverNumber}{" "}
+                  ({calloutScore})
                 </span>
               </div>
 
@@ -209,29 +412,31 @@ export function ScoreScreen({
               </div>
             </section>
 
-            {/* Tap Controls (Instant response, >= 44px court-side touch targets) */}
+            {/* Tap Controls */}
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
-                onClick={() => handleDirectScore("A")}
-                className="pressable flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-[14px] bg-[var(--brand-primary-teal)] px-4 py-5 text-white"
+                disabled={match.viewerOnly}
+                onClick={() => handlePoint("A")}
+                className="pressable flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-[14px] bg-[var(--brand-primary-teal)] px-4 py-5 text-white disabled:opacity-50"
               >
-                <span className="text-[18px] font-extrabold">+1 Point</span>
+                <span className="text-[18px] font-extrabold">+1 · Team A</span>
                 <span className="truncate text-[12px] font-medium text-white/90">
-                  {match.teamAName}
+                  {match.servingTeam === "A" ? "Serving" : "Side out / +1"}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => handleDirectScore("B")}
-                className="pressable flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-[var(--text-primary)] bg-[var(--surface-card)] px-4 py-5"
+                disabled={match.viewerOnly}
+                onClick={() => handlePoint("B")}
+                className="pressable flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-[var(--text-primary)] bg-[var(--surface-card)] px-4 py-5 disabled:opacity-50"
               >
                 <span className="text-[18px] font-extrabold text-[var(--text-primary)]">
-                  +1 Point
+                  +1 · Team B
                 </span>
                 <span className="truncate text-[12px] font-medium text-[var(--text-muted)]">
-                  {match.teamBName}
+                  {match.servingTeam === "B" ? "Serving" : "Not serving"}
                 </span>
               </button>
             </div>
@@ -241,52 +446,70 @@ export function ScoreScreen({
               <button
                 type="button"
                 onClick={handleUndo}
-                disabled={history.length === 0}
+                disabled={history.length === 0 || match.viewerOnly}
                 className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[13px] font-semibold text-[var(--text-primary)] disabled:opacity-45"
               >
-                Undo Point
+                Undo point
               </button>
               <button
                 type="button"
                 onClick={handleSideOut}
-                className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[13px] font-semibold text-[var(--text-primary)]"
+                disabled={match.viewerOnly}
+                className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[13px] font-semibold text-[var(--text-primary)] disabled:opacity-45"
               >
-                Side Out
+                Side out
               </button>
               <button
                 type="button"
                 onClick={() => onSaveDraft({ ...match, status: "draft" })}
-                className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[13px] font-semibold text-[var(--text-primary)]"
+                disabled={match.viewerOnly}
+                className="pressable min-h-[44px] whitespace-nowrap rounded-[10px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 text-[13px] font-semibold text-[var(--text-primary)] disabled:opacity-45"
               >
-                Save Draft
+                Save draft
               </button>
             </div>
 
-            {canFinish && (
+            {canFinish && !match.viewerOnly && (
               <button
                 type="button"
-                onClick={() =>
-                  onCompleteMatch({
-                    ...match,
-                    status: "completed",
-                    updatedAt: new Date().toISOString(),
-                  })
-                }
+                onClick={() => openReview(match.scoreA, match.scoreB)}
                 className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-extrabold text-[var(--text-on-accent)]"
               >
-                Finish & Save Match ({match.scoreA}–{match.scoreB})
+                Review & Finish ({match.scoreA}–{match.scoreB})
               </button>
             )}
           </>
-        ) : (
-          /* Quick Final-Score Entry */
+        )}
+
+        {/* C1 Quick Log / C3 Correct the score */}
+        {(view === "quick" || view === "correct") && (
           <form
-            onSubmit={handleQuickSubmit}
+            onSubmit={(e) => {
+              e.preventDefault();
+              openReview(
+                Math.max(0, Number.parseInt(quickA, 10) || 0),
+                Math.max(0, Number.parseInt(quickB, 10) || 0)
+              );
+            }}
             className="flex flex-col gap-4 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5"
           >
-            <h2 className="text-[16px] font-extrabold text-[var(--text-primary)]">
-              Quick Final-Score Entry
-            </h2>
+            <div>
+              <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+                {view === "quick"
+                  ? "SCORE / FINISHED GAME"
+                  : "SCORE / RESULT REVIEW"}
+              </div>
+              <h2 className="mt-1 text-[18px] font-extrabold text-[var(--text-primary)]">
+                {view === "quick"
+                  ? "Log a finished game"
+                  : "Update the final score"}
+              </h2>
+              <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
+                {view === "quick"
+                  ? "Enter the final score. You'll review the result before it counts."
+                  : "Adjust the two totals, then return to review before posting."}
+              </p>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label className="text-[12px] font-bold text-[var(--text-muted)]">
@@ -319,30 +542,87 @@ export function ScoreScreen({
               type="submit"
               className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
             >
-              Save Final Score
+              Review Result →
             </button>
           </form>
         )}
 
+        {/* C2 Review result */}
+        {view === "review" && (
+          <div className="flex flex-col gap-4 rounded-[16px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+            <div>
+              <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+                SCORE / BEFORE CONFIRMING
+              </div>
+              <h2 className="mt-1 text-[18px] font-extrabold text-[var(--text-primary)]">
+                Confirm the final score
+              </h2>
+              <p className="mt-1 text-[12px] font-medium text-[var(--text-muted)]">
+                Last chance to correct the score before it updates player
+                history and club standings.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-around rounded-[14px] bg-[var(--surface-abyssal-teal)] p-4 text-center">
+              <div>
+                <div className="tabular-nums text-[40px] font-extrabold text-[var(--accent-optic-volt)]">
+                  {formatTwo(match.scoreA)}
+                </div>
+                <div className="text-[12px] font-bold text-white">
+                  {match.teamAName}
+                </div>
+              </div>
+              <span className="text-[24px] font-bold text-white/40">:</span>
+              <div>
+                <div className="tabular-nums text-[40px] font-extrabold text-white">
+                  {formatTwo(match.scoreB)}
+                </div>
+                <div className="text-[12px] font-bold text-white">
+                  {match.teamBName}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setView("correct")}
+                className="pressable min-h-[46px] flex-1 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] text-[13px] font-bold text-[var(--text-primary)]"
+              >
+                Correct score
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmFinal}
+                className="pressable min-h-[46px] flex-1 rounded-[12px] bg-[var(--brand-primary-teal)] text-[13px] font-bold text-white"
+              >
+                Confirm & Post
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Mode Switch */}
-        <button
-          type="button"
-          onClick={() => {
-            setQuickA(String(match.scoreA));
-            setQuickB(String(match.scoreB));
-            setQuickMode((v) => !v);
-          }}
-          className="pressable mt-auto flex min-h-[44px] items-center justify-between rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5"
-        >
-          <span className="text-[12px] font-medium text-[var(--text-muted)]">
-            {quickMode
-              ? "Back to live point-by-point scoreboard"
-              : "Already finished? Switch to Quick Log"}
-          </span>
-          <span className="whitespace-nowrap text-[12px] font-bold text-[var(--brand-primary-teal)]">
-            {quickMode ? "Live Mode →" : "Quick Log →"}
-          </span>
-        </button>
+        {(view === "live" || view === "quick") && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuickA(String(match.scoreA));
+              setQuickB(String(match.scoreB));
+              setView(view === "live" ? "quick" : "live");
+            }}
+            className="pressable mt-auto flex min-h-[44px] items-center justify-between rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3.5 py-2.5"
+          >
+            <span className="text-[12px] font-medium text-[var(--text-muted)]">
+              {view === "quick"
+                ? "Back to live point-by-point scoreboard"
+                : "Already finished? Switch to Quick Log"}
+            </span>
+            <span className="whitespace-nowrap text-[12px] font-bold text-[var(--brand-primary-teal)]">
+              {view === "quick" ? "Live Mode →" : "Quick Log →"}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

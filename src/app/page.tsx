@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { BottomNav } from "@/components/BottomNav";
 import { EntryScreen } from "@/components/EntryScreen";
+import { GuestSetupScreen } from "@/components/GuestSetupScreen";
+import { JoinCodeScreen } from "@/components/JoinCodeScreen";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { PlayScreen } from "@/components/PlayScreen";
 import { ProfileScreen } from "@/components/ProfileScreen";
@@ -208,7 +210,7 @@ export default function HomePage() {
         direction: won ? "owed_to_you" : "you_owe",
         stakeLabel: finalMatch.bet.label,
         dateLabel: "Dec 26",
-        settled: false,
+        status: "pending",
       };
       const nextIous = [newIou, ...ious];
       setIous(nextIous);
@@ -217,12 +219,21 @@ export default function HomePage() {
 
     setDraftMatch(null);
     writeStorage("draftMatch", null);
-    setActiveTab("stats");
   };
 
-  const handleToggleSettle = (iouId: string) => {
+  const handleSettleIou = (iouId: string) => {
     const next = ious.map((i) =>
-      i.id === iouId ? { ...i, settled: !i.settled } : i
+      i.id === iouId ? { ...i, status: "settled" as const } : i
+    );
+    setIous(next);
+    writeStorage("ious", next);
+  };
+
+  const handleDisputeIou = (iouId: string, note: string) => {
+    const next = ious.map((i) =>
+      i.id === iouId
+        ? { ...i, status: "disputed" as const, disputeNote: note }
+        : i
     );
     setIous(next);
     writeStorage("ious", next);
@@ -256,11 +267,48 @@ export default function HomePage() {
       <EntryScreen
         onGoogleSignIn={handleGoogleSignIn}
         onMagicLink={handleMagicLink}
-        onGuestQuickScore={() => {
-          setProfile({ ...DEFAULT_PROFILE, isGuest: true, displayName: "Guest" });
+        onGuestQuickScore={() => setStage("guest-setup")}
+        onJoinWithCode={() => setStage("join-code")}
+      />
+    );
+  }
+
+  if (stage === "join-code") {
+    return (
+      <JoinCodeScreen
+        onViewLiveScore={() => {
+          setLiveMatch({ ...INITIAL_LIVE_MATCH, viewerOnly: true, scorerName: "Alex D." });
           setStage("app");
           setActiveTab("score");
         }}
+        onJoinClub={() => {
+          setStage("onboarding");
+        }}
+        onQuickGuest={() => setStage("guest-setup")}
+        onBack={() => setStage("entry")}
+      />
+    );
+  }
+
+  if (stage === "guest-setup") {
+    return (
+      <GuestSetupScreen
+        onContinue={(displayName, mode) => {
+          setProfile({ ...DEFAULT_PROFILE, isGuest: true, displayName });
+          setLiveMatch({
+            ...INITIAL_LIVE_MATCH,
+            mode,
+            scoreA: 0,
+            scoreB: 0,
+            teamAName: mode === "1v1" ? displayName : `${displayName} & Marco`,
+            isGuestMatch: true,
+            viewerOnly: false,
+            bet: null,
+          });
+          setStage("app");
+          setActiveTab("score");
+        }}
+        onBack={() => setStage("entry")}
       />
     );
   }
@@ -303,6 +351,7 @@ export default function HomePage() {
           onResumeDraft={handleResumeDraft}
           onDiscardDraft={handleDiscardDraft}
           onCompleteMatch={handleCompleteMatch}
+          onKeepGuestAccount={() => setStage("entry")}
         />
       )}
 
@@ -310,7 +359,8 @@ export default function HomePage() {
         <StatsScreen
           profile={profile}
           ious={ious}
-          onToggleSettle={handleToggleSettle}
+          onSettleIou={handleSettleIou}
+          onDisputeIou={handleDisputeIou}
         />
       )}
 

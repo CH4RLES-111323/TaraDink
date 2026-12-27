@@ -1,6 +1,7 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
+import { useState } from "react";
+import { Download, Moon, Sun, X } from "lucide-react";
 import type { CompletedMatch, PlayerProfile, StoryTemplate } from "@/lib/types";
 
 interface ProfileScreenProps {
@@ -20,6 +21,7 @@ export function ProfileScreen({
   onOpenStoryCard,
   onSignOut,
 }: ProfileScreenProps) {
+  const [showInstall, setShowInstall] = useState(false);
   const wins = matches.filter((m) => m.wonByUser).length;
   const totalMatches = Math.max(17, matches.length + 14);
   const winRate = ((wins + 9) / totalMatches) * 100;
@@ -31,6 +33,15 @@ export function ProfileScreen({
           Profile
         </span>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowInstall(true)}
+            aria-label="Install TaraDink app"
+            className="pressable flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--surface-canvas)] px-2.5 text-[11px] font-bold text-[var(--brand-primary-teal)]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Install
+          </button>
           <button
             type="button"
             onClick={onToggleDarkMode}
@@ -163,6 +174,65 @@ export function ProfileScreen({
           ))}
         </div>
       </div>
+
+      {/* D5 Install TaraDink PWA Sheet */}
+      {showInstall && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Install TaraDink"
+          className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4"
+        >
+          <div className="flex w-full max-w-[390px] flex-col gap-3.5 rounded-[18px] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[11px] font-bold tracking-wider text-[var(--brand-primary-teal)]">
+                  SETTINGS / HOME SCREEN
+                </div>
+                <h2 className="mt-1 text-[20px] font-extrabold text-[var(--text-primary)]">
+                  Get back to the court faster
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInstall(false)}
+                aria-label="Close install instructions"
+                className="pressable flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full bg-[var(--surface-canvas)] text-[var(--text-primary)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3.5">
+              <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                iPhone · Safari
+              </div>
+              <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
+                Open Share, choose Add to Home Screen, then tap Add.
+              </p>
+            </div>
+            <div className="rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-3.5">
+              <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                Android · Chrome
+              </div>
+              <p className="mt-0.5 text-[12px] font-medium text-[var(--text-muted)]">
+                Open the browser menu and choose Install app or Add to Home
+                screen.
+              </p>
+            </div>
+            <p className="text-[12px] font-medium text-[var(--text-muted)]">
+              Open TaraDink once while connected. Scoring drafts stay on the
+              device you used to save them.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowInstall(false)}
+              className="pressable min-h-[46px] w-full rounded-[12px] bg-[var(--brand-primary-teal)] text-[14px] font-bold text-white"
+            >
+              Continue in browser
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
