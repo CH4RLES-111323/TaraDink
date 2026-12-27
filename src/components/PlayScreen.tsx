@@ -262,6 +262,11 @@ export function PlayScreen({
               {matchMode === "1v1" ? "Singles 1v1" : "Doubles 2v2"} ·{" "}
               {betEnabled ? "Bet staged" : "Bet optional"}
             </div>
+            {matchMode === "2v2" && selectedCount < 4 && (
+              <div className="text-[11px] font-bold text-white/90">
+                {4 - selectedCount} more player{4 - selectedCount > 1 ? "s" : ""} needed
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -271,7 +276,7 @@ export function PlayScreen({
             }}
             className="pressable min-h-[40px] whitespace-nowrap rounded-full bg-[var(--accent-optic-volt)] px-4 py-2 text-[13px] font-bold text-[var(--text-on-accent)]"
           >
-            Start Match →
+            Match Setup →
           </button>
         </div>
       </div>

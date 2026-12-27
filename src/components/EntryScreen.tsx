@@ -82,19 +82,58 @@ export function EntryScreen({
         </div>
       </section>
 
-      {/* Sign-In Action Sheet */}
-      <section className="flex flex-col gap-3 bg-[var(--surface-card)] px-5 pt-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      {/* Sign-In Action Sheet matching updated Figma 00 Entry */}
+      <section className="flex flex-col gap-2.5 bg-[var(--surface-card)] px-5 pt-5 pb-[max(1.75rem,env(safe-area-inset-bottom))]">
+        <button
+          type="button"
+          onClick={onGuestQuickScore}
+          className="pressable min-h-[50px] w-full whitespace-nowrap rounded-[14px] bg-[var(--accent-optic-volt)] px-4 py-3 text-[15px] font-extrabold text-[var(--text-on-accent)]"
+        >
+          Quick Score as Guest →
+        </button>
+
+        <button
+          type="button"
+          onClick={onJoinWithCode}
+          className="pressable flex min-h-[54px] w-full flex-col items-center justify-center rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-2 text-center"
+        >
+          <span className="text-[14px] font-bold text-[var(--text-primary)]">
+            Enter a Code →
+          </span>
+          <span className="text-[11px] font-medium text-[var(--text-muted)]">
+            Join with a club invite or match code
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onGoogleSignIn}
-          className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] bg-[var(--brand-primary-teal)] px-4 py-3 text-[15px] font-bold text-white"
+          className="pressable flex min-h-[48px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
         >
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0">
+            <path
+              fill="#4285F4"
+              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.25 0-6-2.19-6.98-5.14H1.01v3.14C3.05 21.22 7.21 24 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.02 14.03A7.2 7.2 0 0 1 4.64 12c0-.7.13-1.39.38-2.03V6.83H1.01A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.01 5.17l4.01-3.14z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.83c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.78 1.01 6.83l4.01 3.14C6 7.02 8.75 4.83 12 4.83z"
+            />
+          </svg>
           Continue with Google
         </button>
 
         <form
           onSubmit={handleSendLink}
-          className="flex min-h-[48px] items-center gap-2 rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1 pl-3.5"
+          className="flex min-h-[48px] items-center gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1 pl-3.5"
         >
           <input
             type="email"
@@ -106,27 +145,11 @@ export function EntryScreen({
           />
           <button
             type="submit"
-            className="pressable min-h-[38px] whitespace-nowrap rounded-[9px] bg-[var(--surface-abyssal-teal)] px-3.5 py-2 text-[12px] font-bold text-white"
+            className="pressable min-h-[38px] whitespace-nowrap rounded-[10px] bg-[var(--surface-abyssal-teal)] px-3.5 py-2 text-[12px] font-bold text-white"
           >
             {linkSent ? "Sent ✓" : "Send Link"}
           </button>
         </form>
-
-        <button
-          type="button"
-          onClick={onGuestQuickScore}
-          className="pressable min-h-[48px] w-full whitespace-nowrap rounded-[12px] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-3 text-[14px] font-bold text-[var(--text-primary)]"
-        >
-          Quick Score as Guest
-        </button>
-
-        <button
-          type="button"
-          onClick={onJoinWithCode}
-          className="pressable min-h-[40px] w-full whitespace-nowrap text-center text-[12px] font-bold text-[var(--brand-primary-teal)]"
-        >
-          Enter a match or invite code →
-        </button>
       </section>
     </main>
   );
